@@ -44,6 +44,10 @@ export default {
   initialize(container) {
     const siteSettings = container.lookup("service:site-settings");
     const router = container.lookup("service:router");
+    // Discourse keeps users who still owe required profile fields (or a
+    // second factor) on a page of its own choosing. Older versions do not
+    // expose this service, hence the optional lookup.
+    const restrictedRouting = container.lookup("service:restricted-routing");
 
     if (
       !siteSettings.sms_enabled ||
@@ -62,6 +66,20 @@ export default {
 
         const currentUser = api.getCurrentUser();
         if (!currentUser?.sms_phone_binding_required) {
+          return;
+        }
+
+        // Redirecting away in that state is aborted by
+        // Application#willTransition, which immediately replaces the current
+        // route with core's target. Every replacement fires a page change,
+        // so redirecting again would ping-pong forever and flood
+        // /srv/pv with a beacon per cycle until a rate limiter answers 429.
+        // Defer to core instead; once the gate is satisfied the next page
+        // change picks the phone binding redirect up again.
+        if (
+          restrictedRouting?.isRestricted ||
+          currentUser.needs_required_fields_check
+        ) {
           return;
         }
 
