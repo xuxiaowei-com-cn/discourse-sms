@@ -49,6 +49,7 @@ en:
         not_required: "Captcha is not required on this site."
         hint: "Complete the captcha before requesting a code."
         required: "Please complete the captcha challenge."
+        solved: "Human verification is complete."
         unavailable: "Captcha is not enabled or configured on this site, so phone verification is unavailable. Please contact the site administrator."
         load_failed: "The captcha could not be loaded. Please refresh the page and try again."
       errors:

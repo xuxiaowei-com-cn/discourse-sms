@@ -43,6 +43,18 @@
     margin-bottom: 0.5em;
   }
 
+  .sms-captcha--solved {
+    .sms-captcha-widget {
+      pointer-events: none;
+      opacity: 0.45;
+      filter: grayscale(1);
+    }
+
+    .instructions {
+      color: var(--success);
+    }
+  }
+
   .sms-phone-actions,
   .sms-code-form {
     display: flex;

@@ -28,6 +28,7 @@ export default class SmsSignupPhone extends Component {
   @tracked success = null;
   @tracked resendRemaining = 0;
   @tracked captchaToken = null;
+  @tracked captchaSolved = false;
   @tracked captchaLoadFailed = false;
 
   markInvitePhoneStep = modifier((element) => {
@@ -260,7 +261,10 @@ export default class SmsSignupPhone extends Component {
       this.codeSent = true;
       this.success = i18n("sms.success.code_sent");
       this.#startCooldown(result.resend_after);
-      this.#resetCaptchaWidget();
+      // The captcha token was consumed by this request. Keep the widget
+      // greyed out while the resend cooldown runs and reset it once the user
+      // is allowed to request another code.
+      this.captchaToken = null;
     } catch (error) {
       this.error = this.#errorMessage(error);
       this.#resetCaptchaWidget();
@@ -428,17 +432,21 @@ export default class SmsSignupPhone extends Component {
     }
 
     this.captchaToken = null;
+    this.captchaSolved = false;
     this.#captchaWidgetId = api.render(element, {
       sitekey: this.captchaSiteKey,
       callback: (token) => {
         this.captchaToken = token;
+        this.captchaSolved = true;
         this.error = null;
       },
       "expired-callback": () => {
         this.captchaToken = null;
+        this.captchaSolved = false;
       },
       "error-callback": () => {
         this.captchaToken = null;
+        this.captchaSolved = false;
         this.captchaLoadFailed = true;
       },
     });
@@ -455,6 +463,7 @@ export default class SmsSignupPhone extends Component {
     }
 
     this.captchaToken = null;
+    this.captchaSolved = false;
   }
 
   #teardownCaptchaWidget() {
@@ -469,6 +478,7 @@ export default class SmsSignupPhone extends Component {
     this.resendRemaining = Math.max(duration, 0);
 
     if (this.resendRemaining === 0) {
+      this.#resetCaptchaWidget();
       return;
     }
 
@@ -477,6 +487,7 @@ export default class SmsSignupPhone extends Component {
 
       if (this.resendRemaining === 0) {
         clearInterval(this.#cooldownTimer);
+        this.#resetCaptchaWidget();
       }
     }, 1000);
   }
@@ -520,9 +531,18 @@ export default class SmsSignupPhone extends Component {
           {{#if this.captchaRequired}}
             {{#if this.captchaConfigured}}
               {{#if this.showCaptchaWidget}}
-                <div class="sms-captcha">
+                <div
+                  class="sms-captcha
+                    {{if this.captchaSolved 'sms-captcha--solved'}}"
+                >
                   <div class="sms-captcha-widget" {{this.renderCaptcha}}></div>
-                  <div class="instructions">{{i18n "sms.captcha.hint"}}</div>
+                  <div class="instructions">
+                    {{#if this.captchaSolved}}
+                      {{i18n "sms.captcha.solved"}}
+                    {{else}}
+                      {{i18n "sms.captcha.hint"}}
+                    {{/if}}
+                  </div>
                 </div>
               {{/if}}
               {{#if this.captchaLoadFailed}}
