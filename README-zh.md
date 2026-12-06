@@ -81,11 +81,14 @@ App 内注册有独立的开关 `sms_require_phone_on_app_signup`，与网页注
 并跳过 CSRF；它们仍然受 Captcha（`sms_require_captcha` 开启时）、IP / 手机号限流和一次性
 `registration_token` 保护，不要拿它们替代网页上受 CSRF 保护的注册接口。
 
-| 方法 | 路径 | 说明 |
-|--|--|--|
-| GET | `/sms/config` | 匿名。公开配置：`enabled`、`require_captcha`、`captcha_provider`、`captcha_site_key`、`default_country_code`、`registration_enabled`、`require_phone_on_signup`、`require_phone_on_app_signup`、`resend_interval_seconds`、`code_ttl_minutes`、`max_verification_attempts`、`require_phone_binding`、`force_phone_binding_redirect`。`registration_enabled` 反映 App 开关；绝不返回短信服务 Token 或 Captcha secret。 |
-| POST | `/sms/app/registration/send_code` | 参数 / 响应与 `/sms/registration/send_code` 相同：`sms_phone`、可选 `captcha_token`；返回 `{ success, masked_phone, expires_in, resend_after }`。 |
-| POST | `/sms/app/registration/verify_code` | 与 `/sms/registration/verify_code` 相同：`sms_phone`、`sms_code`；返回 `{ success, registration_token, phone_number, masked_phone, expires_in }`。 |
+| 方法 | 路径 | 是否需要登录 | 说明 |
+|--|--|--|--|
+| GET | `/sms/config` | 否 | 公开配置：`enabled`、`require_captcha`、`captcha_provider`、`captcha_site_key`、`default_country_code`、`registration_enabled`、`require_phone_on_signup`、`require_phone_on_app_signup`、`resend_interval_seconds`、`code_ttl_minutes`、`max_verification_attempts`、`require_phone_binding`、`force_phone_binding_redirect`。`registration_enabled` 反映 App 开关；绝不返回短信服务 Token 或 Captcha secret。 |
+| POST | `/sms/app/registration/send_code` | 否 | 参数 / 响应与 `/sms/registration/send_code` 相同：`sms_phone`、可选 `captcha_token`；返回 `{ success, masked_phone, expires_in, resend_after }`。 |
+| POST | `/sms/app/registration/verify_code` | 否 | 与 `/sms/registration/verify_code` 相同：`sms_phone`、`sms_code`；返回 `{ success, registration_token, phone_number, masked_phone, expires_in }`。 |
+
+三条接口都不需要登录，也不需要 CSRF Token；`/sms/config` 与 `/sms/app/registration/*` 都是匿名接口。
+两条 App 注册接口仍要求 Captcha（`sms_require_captcha` 开启时）与一次性 `registration_token`。
 
 App 把返回的 `phone_number` 与 `registration_token` 交给自己的建号接口。例如
 `discourse-apple-app-login` 在 `/apple-login/register` 建号时会校验该 Token，并调用
