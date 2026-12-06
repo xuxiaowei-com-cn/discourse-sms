@@ -21,7 +21,11 @@ module ::DiscourseSms
     skip_before_action :verify_authenticity_token,
                        only: %i[app_registration_send_code app_registration_verify_code]
     skip_before_action :check_xhr,
-                       only: %i[public_config app_registration_send_code app_registration_verify_code]
+                       only: %i[
+                         public_config
+                         app_registration_send_code
+                         app_registration_verify_code
+                       ]
 
     def status
       render json: binding_json(PhoneBinding.for_user(current_user))
