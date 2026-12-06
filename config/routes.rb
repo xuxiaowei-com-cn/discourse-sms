@@ -4,7 +4,7 @@ DiscourseSms::Engine.routes.draw do
   get "/status" => "sms#status"
   get "/users/:username/status" => "sms#user_status"
   # App 注册用：公开配置（Captcha 服务商 / site key、默认区号、注册开关），不含任何 secret。
-  get "/config" => "sms#config"
+  get "/config" => "sms#public_config"
   post "/send_code" => "sms#send_code"
   post "/verify_code" => "sms#verify_code"
   post "/registration/send_code" => "sms#registration_send_code"

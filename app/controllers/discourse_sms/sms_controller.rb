@@ -10,7 +10,7 @@ module ::DiscourseSms
     before_action :ensure_admin, only: :user_status
     skip_before_action :ensure_logged_in,
                        only: %i[
-                         config
+                         public_config
                          registration_send_code
                          registration_verify_code
                          app_registration_send_code
@@ -21,7 +21,7 @@ module ::DiscourseSms
     skip_before_action :verify_authenticity_token,
                        only: %i[app_registration_send_code app_registration_verify_code]
     skip_before_action :check_xhr,
-                       only: %i[config app_registration_send_code app_registration_verify_code]
+                       only: %i[public_config app_registration_send_code app_registration_verify_code]
 
     def status
       render json: binding_json(PhoneBinding.for_user(current_user))
@@ -29,7 +29,10 @@ module ::DiscourseSms
 
     # 公开配置：App 用它决定是否能走原生注册、用哪个 Captcha 服务商。
     # 只返回公开项，绝不返回 sms_auth_token / captcha secret / 短信服务地址。
-    def config
+    #
+    # 不要把这个 action 命名为 config：它会覆盖 AbstractController::Base#config，
+    # render 内部调用 config.logger 时会递归回本 action，导致 SystemStackError。
+    def public_config
       render json: {
                enabled: SiteSetting.sms_enabled,
                require_captcha: SiteSetting.sms_require_captcha,
