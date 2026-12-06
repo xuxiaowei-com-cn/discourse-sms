@@ -94,13 +94,15 @@ them as a CSRF bypass from a browser.
 
 | Method | Path | Login required | Notes |
 |--|--|--|--|
-| GET | `/sms/config` | No | Public configuration: `enabled`, `require_captcha`, `captcha_provider`, `captcha_site_key`, `default_country_code`, `registration_enabled`, `require_phone_on_signup`, `require_phone_on_app_signup`, `resend_interval_seconds`, `code_ttl_minutes`, `max_verification_attempts`, `require_phone_binding`, `force_phone_binding_redirect`. `registration_enabled` reflects `sms_require_phone_on_app_signup`. Never returns the provider token or Captcha secret. |
+| GET | `/sms/config` | No | Public configuration: `enabled`, `require_captcha`, `captcha_provider`, `captcha_site_key`, `captcha_path`, `default_country_code`, `registration_enabled`, `require_phone_on_signup`, `require_phone_on_app_signup`, `resend_interval_seconds`, `code_ttl_minutes`, `max_verification_attempts`, `require_phone_binding`, `force_phone_binding_redirect`. `registration_enabled` reflects `sms_require_phone_on_app_signup`. Never returns the provider token or Captcha secret. |
+| GET | `/sms/captcha` | No | Forum-hosted Captcha HTML for the native app WebView. Load this URL (not a local `file://` page) so the hCaptcha / reCAPTCHA site key sees the forum origin. `captcha_path` in `/sms/config` points here. |
 | POST | `/sms/app/registration/send_code` | No | Same parameters/response as `/sms/registration/send_code`: `sms_phone`, optional `captcha_token`; returns `{ success, masked_phone, expires_in, resend_after }`. |
 | POST | `/sms/app/registration/verify_code` | No | Same as `/sms/registration/verify_code`: `sms_phone`, `sms_code`; returns `{ success, registration_token, phone_number, masked_phone, expires_in }`. |
 
-All three endpoints are anonymous: they require neither a forum login nor a CSRF token. The two
+All four endpoints are anonymous: they require neither a forum login nor a CSRF token. The two
 app registration endpoints still require Captcha (when `sms_require_captcha` is on) and the
-one-time `registration_token`.
+one-time `registration_token`. The Captcha page must be loaded from `/sms/captcha` on the forum
+domain; a `file://` page is rejected by the Captcha provider.
 
 The client passes `phone_number` and `registration_token` to its account-creation endpoint. For
 example, `discourse-apple-app-login` validates the token and calls

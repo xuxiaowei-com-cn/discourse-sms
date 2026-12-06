@@ -650,6 +650,16 @@ RSpec.describe DiscourseSms::SmsController do
     end
   end
 
+  describe "#captcha_page" do
+    it "serves the forum-hosted captcha page without a login" do
+      get "/sms/captcha"
+
+      expect(response.status).to eq(200)
+      expect(response.body).to include("initCaptcha")
+      expect(response.headers["Content-Security-Policy"]).to include("'unsafe-inline'")
+    end
+  end
+
   describe "#config" do
     it "returns public settings without secrets" do
       get "/sms/config.json"

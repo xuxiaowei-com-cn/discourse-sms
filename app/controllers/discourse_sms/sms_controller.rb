@@ -11,6 +11,7 @@ module ::DiscourseSms
     skip_before_action :ensure_logged_in,
                        only: %i[
                          public_config
+                         captcha_page
                          registration_send_code
                          registration_verify_code
                          app_registration_send_code
@@ -23,6 +24,7 @@ module ::DiscourseSms
     skip_before_action :check_xhr,
                        only: %i[
                          public_config
+                         captcha_page
                          app_registration_send_code
                          app_registration_verify_code
                        ]
@@ -52,8 +54,26 @@ module ::DiscourseSms
                require_phone_on_signup: SiteSetting.sms_require_phone_on_signup,
                require_phone_on_app_signup: SiteSetting.sms_require_phone_on_app_signup,
                registration_enabled: DiscourseSms::Registration.app_required?,
+               captcha_path: "/sms/captcha",
                max_verification_attempts: SiteSetting.sms_max_verification_attempts,
              }
+    end
+
+    # 验证码页必须从论坛域名加载：hCaptcha / reCAPTCHA 的 site key 只允许论坛域名，
+    # 从 App 的 rawfile（file://）加载会被判「请求未获允许」。
+    def captcha_page
+      path = File.expand_path("../../../public/captcha.html", __dir__)
+      return head :not_found if !File.file?(path)
+
+      # 这个页面只服务验证码组件。自己设置 CSP，Rails 的 CSP 中间件看到已有
+      # Content-Security-Policy 就会跳过覆盖；否则 Discourse 的 strict-dynamic
+      # 策略会拦住页面里的内联初始化脚本。
+      response.headers[
+        "Content-Security-Policy"
+      ] = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; " \
+        "style-src 'unsafe-inline' https:; img-src https: data: blob:; " \
+        "frame-src https: blob: data:; connect-src https:; font-src https: data:; worker-src blob:"
+      render inline: File.read(path), layout: false, content_type: "text/html"
     end
 
     def user_status
