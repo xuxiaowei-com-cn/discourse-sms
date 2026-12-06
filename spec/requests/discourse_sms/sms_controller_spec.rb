@@ -649,4 +649,59 @@ RSpec.describe DiscourseSms::SmsController do
       expect(response.parsed_body["errors"].first).to eq(I18n.t("sms.errors.provider_unavailable"))
     end
   end
+
+  describe "#config" do
+    it "returns public settings without secrets" do
+      get "/sms/config.json"
+
+      expect(response.status).to eq(200)
+      json = response.parsed_body
+      expect(json["enabled"]).to eq(true)
+      expect(json["default_country_code"]).to eq("86")
+      expect(json["registration_enabled"]).to eq(false)
+      expect(json).not_to have_key("sms_auth_token")
+      expect(json).not_to have_key("captcha_secret")
+    end
+
+    it "reports app registration independently of the web signup switch" do
+      SiteSetting.sms_require_phone_on_signup = false
+      SiteSetting.sms_require_phone_on_app_signup = true
+
+      get "/sms/config.json"
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["registration_enabled"]).to eq(true)
+      expect(response.parsed_body["require_phone_on_signup"]).to eq(false)
+      expect(response.parsed_body["require_phone_on_app_signup"]).to eq(true)
+    end
+  end
+
+  describe "App registration endpoints" do
+    before { SiteSetting.sms_require_phone_on_app_signup = true }
+
+    it "does not require CSRF and returns a machine-readable phone_invalid" do
+      post "/sms/app/registration/send_code.json", params: { sms_phone: "123" }
+
+      expect(response.status).to eq(422)
+      expect(response.parsed_body["error"]).to eq("sms.phone_invalid")
+    end
+
+    it "works when the web signup switch is off" do
+      SiteSetting.sms_require_phone_on_signup = false
+
+      post "/sms/app/registration/send_code.json", params: { sms_phone: "123" }
+
+      expect(response.status).to eq(422)
+      expect(response.parsed_body["error"]).to eq("sms.phone_invalid")
+    end
+
+    it "returns sms.app_registration_disabled when the app switch is off" do
+      SiteSetting.sms_require_phone_on_app_signup = false
+
+      post "/sms/app/registration/send_code.json", params: { sms_phone: phone }
+
+      expect(response.status).to eq(422)
+      expect(response.parsed_body["error"]).to eq("sms.app_registration_disabled")
+    end
+  end
 end

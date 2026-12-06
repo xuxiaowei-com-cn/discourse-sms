@@ -22,6 +22,7 @@
 - 可选：要求会员在发帖、回复或发送私信前绑定手机号，并支持按用户组或用户名豁免。
 - 可选：强制未绑定手机号的会员跳转到**偏好设置 → 安全性**完成绑定。
 - 可选：要求本地注册时填写并验证手机号，未验证手机号不允许注册。
+- 可选：App 内注册单独要求手机号验证（`sms_require_phone_on_app_signup`），供 Apple 等原生客户端使用。
 - 可选：禁止会员更换已绑定的手机号。
 - 限流：重发冷却、每账号每小时发送上限、每手机号每小时发送上限。
 - 验证挑战具有有效期和最大尝试次数。
@@ -69,7 +70,39 @@
 
 Token 在 `sms_registration_token_ttl_minutes` 分钟内有效，且只能使用一次。密码注册和邮箱验证码注册
 流程都支持；邮箱验证码流程会把 Token 保存在服务端会话中，最终创建账号的请求无需重复提交。
-注册手机号验证仅适用于本地注册；第三方登录创建账号的流程不同。
+注册手机号验证仅适用于本地注册；App 内注册使用下面单独描述的 `sms_require_phone_on_app_signup`
+开关。
+
+### App 内注册接口
+
+原生 App（例如使用 `discourse-apple-app-login` 的 iOS App）没有浏览器会话，拿不到 CSRF Token。
+App 内注册有独立的开关 `sms_require_phone_on_app_signup`，与网页注册的
+`sms_require_phone_on_signup` 分开。开关开启后，插件提供两条只给 App 用的注册接口，复用注册逻辑
+并跳过 CSRF；它们仍然受 Captcha（`sms_require_captcha` 开启时）、IP / 手机号限流和一次性
+`registration_token` 保护，不要拿它们替代网页上受 CSRF 保护的注册接口。
+
+| 方法 | 路径 | 说明 |
+|--|--|--|
+| GET | `/sms/config` | 匿名。公开配置：`enabled`、`require_captcha`、`captcha_provider`、`captcha_site_key`、`default_country_code`、`registration_enabled`、`require_phone_on_signup`、`require_phone_on_app_signup`、`resend_interval_seconds`、`code_ttl_minutes`、`max_verification_attempts`、`require_phone_binding`、`force_phone_binding_redirect`。`registration_enabled` 反映 App 开关；绝不返回短信服务 Token 或 Captcha secret。 |
+| POST | `/sms/app/registration/send_code` | 参数 / 响应与 `/sms/registration/send_code` 相同：`sms_phone`、可选 `captcha_token`；返回 `{ success, masked_phone, expires_in, resend_after }`。 |
+| POST | `/sms/app/registration/verify_code` | 与 `/sms/registration/verify_code` 相同：`sms_phone`、`sms_code`；返回 `{ success, registration_token, phone_number, masked_phone, expires_in }`。 |
+
+App 把返回的 `phone_number` 与 `registration_token` 交给自己的建号接口。例如
+`discourse-apple-app-login` 在 `/apple-login/register` 建号时会校验该 Token，并调用
+`DiscourseSms::Registration.complete!` 写入手机号绑定。
+
+错误响应保留 Discourse 标准的 `errors` 数组，并额外给出机器可读的 `error`：
+
+```json
+{ "errors": ["..."], "error": "sms.phone_invalid", "error_key": "phone_invalid" }
+```
+
+客户端应映射 `error`，不要依赖本地化后的 `errors` 文案。常见值：`sms.phone_invalid`、
+`sms.phone_taken`、`sms.code_invalid`、`sms.code_expired`、`sms.code_not_requested`、
+`sms.code_invalid_format`、`sms.too_many_attempts`、`sms.captcha_failed`、
+`sms.captcha_unavailable`、`sms.captcha_not_configured`、`sms.provider_unavailable`、
+`sms.provider_rejected`、`sms.registration_disabled`、`sms.app_registration_disabled`、
+`sms.rate_limited`。
 
 ## 安装
 
@@ -127,6 +160,7 @@ sv restart unicorn
 | `sms_require_phone_binding` | `false` | 是否要求验证手机号后才能发帖、回复或发送私信。 |
 | `sms_force_phone_binding_redirect` | `false` | 强制未绑定手机号的会员跳转到**偏好设置 → 安全性**；开启后也会同时要求绑定手机号。 |
 | `sms_require_phone_on_signup` | `false` | 本地注册时是否必须验证手机号，未验证不允许创建账号。 |
+| `sms_require_phone_on_app_signup` | `false` | App 内注册是否必须验证手机号（Apple 等原生客户端使用）；与网页注册开关 `sms_require_phone_on_signup` 分开。 |
 | `sms_allow_phone_change` | `true` | 是否允许会员更换已绑定的手机号。关闭后，已绑定会员不能更换；未绑定会员仍可正常绑定。 |
 | `sms_delete_phone_data_on_user_delete` | `false` | 会员被删除或匿名化时是否删除手机号绑定、历史记录和验证挑战。默认关闭，保留审计数据。 |
 | `sms_registration_token_ttl_minutes` | `30` | 手机号验证通过后，一次性注册 Token 的有效期（分钟）。 |
@@ -428,6 +462,10 @@ Content-Type: application/json
   `sms skip phone binding usernames`，或确认其已完成手机号验证。
 - **注册时提示必须先验证手机号** — 注册 Token 缺失、过期、已被使用，或与手机号不匹配。请重新验证
   手机号，并在 `sms_registration_token_ttl_minutes` 内完成注册。
+- **原生 App 报 `BAD CSRF` 或 `sms.app_registration_disabled`** — 原生客户端必须使用
+  `/sms/app/registration/send_code` 与 `/sms/app/registration/verify_code`，并在后台打开
+  `sms_require_phone_on_app_signup`（与网页注册开关分开）。网页的 `/sms/registration/*` 仍然要求
+  CSRF Token。
 - **获取邮箱验证码时提示“操作次数过多，请等待 50 分钟”** — 这是 Discourse 核心的邮箱验证码限流：
   每个 IP 每小时 6 次、每个邮箱每小时 3 次，不是本插件的限制。等待限流窗口结束、更换邮箱，或在开发
   环境清理 Redis 中的 `*login-code*` 限流键。
@@ -452,6 +490,7 @@ Content-Type: application/json
 - `sms_require_captcha` 开启时，人机验证未启用或未配置会拒绝发送。
 - `sms_require_phone_binding` 开启时，未绑定且不在豁免名单中的账号不能发帖、回复或发送私信。
 - `sms_require_phone_on_signup` 开启时，`UsersController#create` 和邮箱验证码注册路径 `SessionController#verify_login_code` 都会拒绝没有有效一次性注册 Token 的请求；Token 与已验证手机号绑定、会过期且只能使用一次。
+- `/sms/app/registration/*` 因为原生 App 没有浏览器会话而跳过 CSRF；它们仍然要求 Captcha（`sms_require_captcha` 开启时）、IP / 手机号限流和一次性注册 Token，不要把它当成浏览器的 CSRF 绕过入口。
 - `sms_force_phone_binding_redirect` 开启时，未绑定且不在豁免名单中的会员会被保持在**偏好设置 → 安全性**；登录、注册、激活、密码重置、管理、审核和向导页面仍可访问。
 - 更换已绑定手机号必须先输入并验证旧手机号；输入不一致会报错。授权与当前会话绑定并会过期。
 - `sms_allow_phone_change` 关闭时，已绑定会员无法开始或完成手机号更换，包括关闭设置前已经发出的验证挑战。

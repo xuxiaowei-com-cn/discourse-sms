@@ -24,6 +24,7 @@ one API to verify it.
 - Optionally require phone binding before creating topics, replies, or personal messages, with group and username exemptions.
 - Optionally force unbound members to **Preferences → Security** until they bind a phone number.
 - Optionally require phone verification during local registration; registration is refused without a verified phone number.
+- Optionally require phone verification for **in-app registration** with a separate switch (`sms_require_phone_on_app_signup`), used by native clients such as the iOS Apple sign-in plugin.
 - Optionally disable changing an already bound phone number.
 - Rate limits: resend cooldown, sends per account per hour, and sends per phone number per hour.
 - Verification challenges with a TTL and a limited number of attempts.
@@ -78,8 +79,41 @@ is created:
 The token is valid for `sms_registration_token_ttl_minutes` and can be used only once. Both the
 password signup form and the email-code signup flow are supported. In the email-code flow the token
 is kept in the server session, so the final account-creation request does not need to resend it.
-Registration phone verification applies to local signups; external login providers create accounts
-through a different flow.
+Registration phone verification applies to local signups; in-app registration uses the separate
+`sms_require_phone_on_app_signup` switch described below.
+
+### Native app registration endpoints
+
+A native client (for example the iOS app using `discourse-apple-app-login`) has no browser session
+and cannot send a CSRF token. In-app registration has its own switch,
+`sms_require_phone_on_app_signup`, independent of the local web signup switch
+`sms_require_phone_on_signup`. When it is on, the plugin exposes two app-only endpoints that reuse
+the registration logic and skip CSRF. They are still protected by Captcha (while
+`sms_require_captcha` is on), IP/phone rate limits, and the one-time `registration_token`; do not use
+them as a CSRF bypass from a browser.
+
+| Method | Path | Notes |
+|--|--|--|
+| GET | `/sms/config` | Anonymous. Public configuration: `enabled`, `require_captcha`, `captcha_provider`, `captcha_site_key`, `default_country_code`, `registration_enabled`, `require_phone_on_signup`, `require_phone_on_app_signup`, `resend_interval_seconds`, `code_ttl_minutes`, `max_verification_attempts`, `require_phone_binding`, `force_phone_binding_redirect`. `registration_enabled` reflects `sms_require_phone_on_app_signup`. Never returns the provider token or Captcha secret. |
+| POST | `/sms/app/registration/send_code` | Same parameters/response as `/sms/registration/send_code`: `sms_phone`, optional `captcha_token`; returns `{ success, masked_phone, expires_in, resend_after }`. |
+| POST | `/sms/app/registration/verify_code` | Same as `/sms/registration/verify_code`: `sms_phone`, `sms_code`; returns `{ success, registration_token, phone_number, masked_phone, expires_in }`. |
+
+The client passes `phone_number` and `registration_token` to its account-creation endpoint. For
+example, `discourse-apple-app-login` validates the token and calls
+`DiscourseSms::Registration.complete!` when `/apple-login/register` creates the account.
+
+Error responses keep the standard Discourse `errors` array and add a machine-readable code:
+
+```json
+{ "errors": ["..."], "error": "sms.phone_invalid", "error_key": "phone_invalid" }
+```
+
+Clients should map `error` (not the localized `errors` text). Keys include `sms.phone_invalid`,
+`sms.phone_taken`, `sms.code_invalid`, `sms.code_expired`, `sms.code_not_requested`,
+`sms.code_invalid_format`, `sms.too_many_attempts`, `sms.captcha_failed`,
+`sms.captcha_unavailable`, `sms.captcha_not_configured`, `sms.provider_unavailable`,
+`sms.provider_rejected`, `sms.registration_disabled`, `sms.app_registration_disabled`, and
+`sms.rate_limited`.
 
 ## Installation
 
@@ -138,6 +172,7 @@ All settings are under **Admin → Settings → Plugins**.
 | `sms_require_phone_binding` | `false` | Requires a verified phone number before creating topics, replies, or personal messages. |
 | `sms_force_phone_binding_redirect` | `false` | Forces unbound members to **Preferences → Security**. Enabling it also makes phone binding required. |
 | `sms_require_phone_on_signup` | `false` | Requires local registrations to verify a phone number before the account is created. |
+| `sms_require_phone_on_app_signup` | `false` | Requires phone verification for in-app registration (native clients such as Apple sign-in). Independent of `sms_require_phone_on_signup`, which controls local web signups. |
 | `sms_allow_phone_change` | `true` | Allows members to change an already bound phone number. When off, bound members cannot change it; unbound members can still bind. |
 | `sms_delete_phone_data_on_user_delete` | `false` | Deletes bindings, history, and challenge records when a member is destroyed or anonymized. Off by default so the audit trail is retained. |
 | `sms_registration_token_ttl_minutes` | `30` | How long the one-time registration token remains valid after phone verification. |
@@ -469,6 +504,10 @@ off restores normal blocking behavior when `sms_require_phone_binding` is still 
 - **Signup says the phone must be verified** — the registration token is missing, expired, already
   used, or was issued for a different number. Verify the phone again and finish signup within
   `sms_registration_token_ttl_minutes`.
+- **A native client gets `BAD CSRF` or `sms.app_registration_disabled`** — native clients must use
+  `/sms/app/registration/send_code` and `/sms/app/registration/verify_code`, and the forum must enable
+  `sms_require_phone_on_app_signup` (independent of the web signup switch). The web
+  `/sms/registration/*` endpoints still require a CSRF token.
 - **"Too many requests. Please wait..." while requesting an email code** — Discourse core limits
   email login codes to 6 per IP and 3 per email per hour. This is not a plugin limit. Wait for the
   window to pass, use another email address, or clear the `*login-code*` rate-limit keys in Redis in
@@ -494,6 +533,7 @@ off restores normal blocking behavior when `sms_require_phone_binding` is still 
 - When `sms_require_captcha` is on, the send endpoint refuses to run unless captcha is enabled and configured.
 - When `sms_require_phone_binding` is on, unbound non-exempt accounts cannot create topics, replies, or personal messages.
 - When `sms_require_phone_on_signup` is on, `UsersController#create` and the email-code signup path in `SessionController#verify_login_code` reject requests without a valid one-time registration token. The token is bound to the verified phone number, expires, and is single-use.
+- The `/sms/app/registration/*` endpoints skip CSRF because native clients have no browser session; they still require Captcha (when `sms_require_captcha` is on), IP/phone rate limits, and a one-time registration token. Do not use them from a browser as a CSRF bypass.
 - When `sms_force_phone_binding_redirect` is on, unbound non-exempt members are kept on **Preferences → Security**; login, signup, activation, password reset, admin, review, and wizard routes remain reachable.
 - Replacing a bound phone number requires entering and verifying the old number first; a mismatch is rejected. The authorization is session-scoped and expires.
 - When `sms_allow_phone_change` is off, bound members cannot start or complete a phone change, including challenges issued before the setting was disabled.

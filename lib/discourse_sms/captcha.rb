@@ -40,6 +40,14 @@ module ::DiscourseSms
         SiteSetting.discourse_captcha_provider.to_s
       end
 
+      # 公开的 site key（只用于客户端渲染验证码，不含 secret）。
+      def site_key
+        return nil unless enabled?
+
+        _secret, _url, key = configuration
+        key.presence
+      end
+
       def verify!(token, remote_ip: nil)
         raise NotConfigured if !enabled?
         raise VerificationFailed if token.blank?

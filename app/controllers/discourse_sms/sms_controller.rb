@@ -8,10 +8,45 @@ module ::DiscourseSms
 
     before_action :ensure_logged_in
     before_action :ensure_admin, only: :user_status
-    skip_before_action :ensure_logged_in, only: %i[registration_send_code registration_verify_code]
+    skip_before_action :ensure_logged_in,
+                       only: %i[
+                         config
+                         registration_send_code
+                         registration_verify_code
+                         app_registration_send_code
+                         app_registration_verify_code
+                       ]
+    # App 注册接口没有浏览器会话，也就不存在 CSRF；仍强制 Captcha（sms_require_captcha）
+    # 与 IP/手机号限流。
+    skip_before_action :verify_authenticity_token,
+                       only: %i[app_registration_send_code app_registration_verify_code]
+    skip_before_action :check_xhr,
+                       only: %i[config app_registration_send_code app_registration_verify_code]
 
     def status
       render json: binding_json(PhoneBinding.for_user(current_user))
+    end
+
+    # 公开配置：App 用它决定是否能走原生注册、用哪个 Captcha 服务商。
+    # 只返回公开项，绝不返回 sms_auth_token / captcha secret / 短信服务地址。
+    def config
+      render json: {
+               enabled: SiteSetting.sms_enabled,
+               require_captcha: SiteSetting.sms_require_captcha,
+               captcha_provider:
+                 DiscourseSms::Captcha.enabled? ? DiscourseSms::Captcha.provider : nil,
+               captcha_site_key: DiscourseSms::Captcha.site_key,
+               default_country_code: SiteSetting.sms_default_country_code,
+               allow_phone_change: SiteSetting.sms_allow_phone_change,
+               resend_interval_seconds: SiteSetting.sms_resend_interval_seconds,
+               code_ttl_minutes: SiteSetting.sms_code_ttl_minutes,
+               require_phone_binding: SiteSetting.sms_require_phone_binding,
+               force_phone_binding_redirect: SiteSetting.sms_force_phone_binding_redirect,
+               require_phone_on_signup: SiteSetting.sms_require_phone_on_signup,
+               require_phone_on_app_signup: SiteSetting.sms_require_phone_on_app_signup,
+               registration_enabled: DiscourseSms::Registration.app_required?,
+               max_verification_attempts: SiteSetting.sms_max_verification_attempts,
+             }
     end
 
     def user_status
@@ -27,6 +62,17 @@ module ::DiscourseSms
     def registration_send_code
       return render_error(:registration_disabled) if !Registration.required?
 
+      registration_send_code_core
+    end
+
+    # App 注册发码：使用独立开关 sms_require_phone_on_app_signup，不要求 CSRF / 登录。
+    def app_registration_send_code
+      return render_error(:app_registration_disabled) if !Registration.app_required?
+
+      registration_send_code_core
+    end
+
+    def registration_send_code_core
       phone = registration_phone
       return render_error(:phone_invalid) if phone.nil?
       return if !verify_captcha_or_render_error!
@@ -68,6 +114,17 @@ module ::DiscourseSms
     def registration_verify_code
       return render_error(:registration_disabled) if !Registration.required?
 
+      registration_verify_code_core
+    end
+
+    # App 注册校验：使用独立开关 sms_require_phone_on_app_signup。
+    def app_registration_verify_code
+      return render_error(:app_registration_disabled) if !Registration.app_required?
+
+      registration_verify_code_core
+    end
+
+    def registration_verify_code_core
       phone = registration_phone
       return render_error(:phone_invalid) if phone.nil?
 
@@ -412,7 +469,9 @@ module ::DiscourseSms
           I18n.t("sms.errors.#{key}")
         end
 
-      render_json_error(text, status: status)
+      # 保留 `errors` 给网页前端（extractError 读它），再加机器可读的 `error`：
+      # App 按 `sms.phone_invalid` / `sms.code_expired` 等映射文案，不依赖服务端语言。
+      render json: { errors: [text], error: "sms.#{key}", error_key: key.to_s }, status: status
     end
   end
 end

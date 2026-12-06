@@ -16,6 +16,11 @@ module ::DiscourseSms
       SiteSetting.sms_enabled && SiteSetting.sms_require_phone_on_signup
     end
 
+    # App 内注册使用独立开关：普通网页注册可以不开手机号验证，但 App 内注册仍要求验证。
+    def app_required?
+      SiteSetting.sms_enabled && SiteSetting.sms_require_phone_on_app_signup
+    end
+
     # Returns nil when registration verification is disabled, false when the
     # request is missing a valid token, and a context hash when it is valid.
     def context_for(params, session: nil)

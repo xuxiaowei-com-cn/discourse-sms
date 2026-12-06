@@ -13,6 +13,11 @@ plugins:
   sms_require_phone_on_signup:
     default: false
     client: true
+  # App 内注册（Apple 等原生客户端）单独开关：与网页注册的 sms_require_phone_on_signup 分开，
+  # 可以只开 App 内注册、不要求网页注册绑手机号（或反过来）。
+  sms_require_phone_on_app_signup:
+    default: false
+    client: true
   sms_allow_phone_change:
     default: true
     client: true
