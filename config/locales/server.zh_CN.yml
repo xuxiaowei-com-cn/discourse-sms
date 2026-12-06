@@ -60,3 +60,5 @@ zh_CN:
     sms_verify_success_value: "校验成功 JSON 路径对应的期望值。留空表示接受任意真值。路径留空时，任意 2xx 响应都视为成功。"
     sms_error_message_json_path: "从服务商响应中读取错误信息的可选 JSON 路径（以点分隔），例如 <code>message</code> 或 <code>data.message</code>。"
     sms_debug_logging: "在 Discourse 日志中记录短信服务请求的状态码和耗时。"
+    sms_debug_usernames: "仅用于调试：这些用户名在发送、校验验证码时绕过外部短信接口。验证码会打印到 Rails 日志并保存在 Redis 中，校验时从 Redis 读取。生产环境请保持为空。"
+    sms_debug_phone_numbers: "仅用于调试：这些手机号（E.164 格式，或使用默认区号的号码）在发送、校验验证码时绕过外部短信接口。验证码会打印到 Rails 日志并保存在 Redis 中，校验时从 Redis 读取。生产环境请保持为空。"

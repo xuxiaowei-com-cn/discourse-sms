@@ -26,6 +26,7 @@
 - 可选：禁止会员更换已绑定的手机号。
 - 限流：重发冷却、每账号每小时发送上限、每手机号每小时发送上限。
 - 验证挑战具有有效期和最大尝试次数。
+- 可选调试模式：配置的用户名或手机号跳过短信服务商，验证码打印到日志并保存在 Redis 中。
 - 支持 Bearer Token 或自定义请求头/前缀认证。
 - 支持通过 HTTP 状态码或可配置 JSON 路径判断服务商返回是否成功。
 - 认证 Token 仅在服务端使用，绝不下发到浏览器。
@@ -46,9 +47,11 @@
 2. 浏览器渲染站点配置的人机验证（若该要求已开启），将手机号和 Captcha Token 发送到
    `POST /sms/send_code`。
 3. 需要时，服务端向人机验证服务商校验 Token；随后执行限流并调用外部**发送** API。
-4. 为该账号保存一条验证挑战记录（Discourse 不保存短信验证码本身）。
+4. 为该账号保存一条验证挑战记录。正常情况下 Discourse 不保存短信验证码本身；调试目标例外，
+   验证码保存在 Redis 中（见[调试模式](#调试模式)）。
 5. 会员输入短信验证码，浏览器调用 `POST /sms/verify_code`。
-6. 服务端调用外部**校验** API。校验成功后保存手机号绑定并删除挑战记录。
+6. 正常情况下服务端调用外部**校验** API；调试目标改为与 Redis 中的验证码比对。校验成功后保存
+   手机号绑定并删除挑战记录。
 
 当前绑定状态可通过 `GET /sms/status`（需登录）获取，同时也会以
 `sms_phone_verified` / `sms_phone_masked` 字段出现在 `current_user` 序列化结果中。
@@ -196,6 +199,27 @@ sv restart unicorn
 | `sms_verify_success_value` | 空 | 该路径对应的期望值。 |
 | `sms_error_message_json_path` | `message` | 读取服务商错误信息的 JSON 路径。 |
 | `sms_debug_logging` | `false` | 在日志中记录服务商请求状态码和耗时。 |
+| `sms_debug_usernames` | 空 | 仅调试：这些用户名跳过短信接口，验证码打印到日志并保存在 Redis 中。 |
+| `sms_debug_phone_numbers` | 空 | 仅调试：这些手机号跳过短信接口，验证码打印到日志并保存在 Redis 中。 |
+
+### 调试模式
+
+开发和测试站点可以把用户名加入 `sms_debug_usernames`、把手机号加入 `sms_debug_phone_numbers`，
+让这些账号 / 手机号走本地调试流程：
+
+- 命中的用户名或手机号在发送、校验验证码时**不会调用**外部短信接口。
+- 发送时生成 6 位随机验证码，以 warning 级别打印到 Rails 日志，并按 `sms_code_ttl_minutes`
+  保存到 Redis。
+- 校验时与 Redis 中的验证码比对；验证成功后立即从 Redis 删除（一次性）。
+
+Captcha 和限流规则仍然生效。注册时还没有账号，因此只有 `sms_debug_phone_numbers` 生效，
+`sms_debug_usernames` 用于已登录的绑定 / 换绑流程。生产环境请保持两个列表为空。
+
+日志示例：
+
+```
+[discourse-sms] debug SMS code for +8613800138000 (user dev): 123456
+```
 
 ## 外部 API 约定
 
@@ -222,7 +246,8 @@ Content-Type: application/json
 
 注册阶段账号尚不存在，因此注册发送请求只包含手机号和 `purpose`，不会发送 `user_id` 和 `email`。
 
-验证码由服务商生成并通过短信发送。由于 Discourse 不保存验证码，必须由同一服务商负责校验。
+验证码由服务商生成并通过短信发送。正常情况下 Discourse 不保存验证码，因此必须由同一服务商负责校验；
+调试目标例外，验证码在本地生成并保存在 Redis 中。
 
 ### 校验验证码
 
@@ -483,7 +508,7 @@ Content-Type: application/json
 
 - 外部 API Token 是 Discourse 密钥设置，不会下发到浏览器。
 - 发送请求会携带会员 ID 和邮箱；如服务商不应接收，可将对应字段名留空。注册阶段账号尚不存在，不发送这两个字段。
-- 验证码不会保存到数据库。
+- 验证码不会保存到数据库。调试目标的验证码保存在 Redis 中并设置过期时间，校验成功后立即删除。
 - 注册 Token 只以 SHA-256 摘要保存，超过 `sms_registration_token_ttl_minutes` 后失效，创建账号后即被消费。
 - 注册和更换手机号发送验证码阶段都不会暴露手机号是否已绑定；只有短信验证码校验成功后才会检查绑定关系，避免平台手机号被枚举。
 - 一个手机号只能属于一个账号（数据库唯一索引）。

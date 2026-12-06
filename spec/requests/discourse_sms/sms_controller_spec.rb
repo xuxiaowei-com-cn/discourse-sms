@@ -143,6 +143,44 @@ RSpec.describe DiscourseSms::SmsController do
       expect(challenge.expires_at).to be > Time.zone.now
     end
 
+    it "skips the provider and stores a Redis code for a debug phone number" do
+      SiteSetting.sms_debug_phone_numbers = "13800138000"
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "13800138000",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["success"]).to eq(true)
+      expect(a_request(:post, send_url)).not_to have_been_made
+      expect(Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))).to match(
+        /\A\d{6}\z/,
+      )
+    end
+
+    it "skips the provider and stores a Redis code for a debug username" do
+      SiteSetting.sms_debug_usernames = user.username
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "13800138000",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["success"]).to eq(true)
+      expect(a_request(:post, send_url)).not_to have_been_made
+      expect(Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))).to be_present
+    end
+
     it "can send a code without a captcha when the requirement is disabled" do
       SiteSetting.sms_require_captcha = false
 
@@ -516,6 +554,88 @@ RSpec.describe DiscourseSms::SmsController do
       expect(DiscourseSms::PhoneHistory.order(:id).pluck(:event_type, :phone_number)).to eq(
         [["bind", phone], ["verify", phone]],
       )
+    end
+
+    it "binds a debug phone number using the code stored in Redis" do
+      SiteSetting.sms_debug_phone_numbers = "13800138000"
+      stub_request(:post, send_url).to_return(status: 200, body: '{"ok":true}')
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "13800138000",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(a_request(:post, send_url)).not_to have_been_made
+      code = Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))
+      expect(code).to match(/\A\d{6}\z/)
+
+      post "/sms/verify_code.json",
+           params: {
+             sms_code: code,
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["bound"]).to eq(true)
+      expect(a_request(:post, verify_url)).not_to have_been_made
+      expect(Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))).to be_nil
+      expect(DiscourseSms::PhoneBinding.find_by(user_id: user.id).phone_number).to eq(phone)
+    end
+
+    it "binds a debug username using the code stored in Redis" do
+      SiteSetting.sms_debug_usernames = user.username
+      stub_request(:post, send_url).to_return(status: 200, body: '{"ok":true}')
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "13800138000",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(a_request(:post, send_url)).not_to have_been_made
+      code = Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))
+      expect(code).to match(/\A\d{6}\z/)
+
+      post "/sms/verify_code.json",
+           params: {
+             sms_code: code,
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["bound"]).to eq(true)
+      expect(a_request(:post, verify_url)).not_to have_been_made
+      expect(DiscourseSms::PhoneBinding.find_by(user_id: user.id).phone_number).to eq(phone)
+    end
+
+    it "counts an incorrect debug code as an attempt without calling the provider" do
+      SiteSetting.sms_debug_phone_numbers = phone
+      code = DiscourseSms::DebugVerification.issue_code(phone: phone, user: user, ttl: 10.minutes)
+      wrong = code == "000000" ? "111111" : "000000"
+
+      post "/sms/verify_code.json",
+           params: {
+             sms_code: wrong,
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(422)
+      expect(response.parsed_body["errors"].first).to eq(I18n.t("sms.errors.code_invalid"))
+      expect(DiscourseSms::VerificationChallenge.find_by(user_id: user.id).attempts).to eq(1)
+      expect(a_request(:post, verify_url)).not_to have_been_made
     end
 
     it "still binds an unbound account when phone changes are disabled" do

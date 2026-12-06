@@ -9,7 +9,8 @@
 
 enabled_site_setting :sms_enabled
 
-# Never write SMS codes or captcha tokens to request logs.
+# Never write SMS codes or captcha tokens to request logs. Debug targets log
+# their generated codes on purpose; see lib/discourse_sms/debug_verification.rb.
 Rails.application.config.filter_parameters += %i[sms_phone sms_code captcha_token]
 
 register_asset "stylesheets/common/sms-phone.scss"
@@ -26,6 +27,7 @@ after_initialize do
   require_relative "app/models/discourse_sms/registration_challenge"
   require_relative "app/models/discourse_sms/verification_challenge"
   require_relative "lib/discourse_sms/phone_verification"
+  require_relative "lib/discourse_sms/debug_verification"
   require_relative "lib/discourse_sms/guardian_extension"
   require_relative "lib/discourse_sms/registration"
   require_relative "lib/discourse_sms/session_controller_extension"

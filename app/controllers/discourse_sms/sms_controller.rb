@@ -118,7 +118,7 @@ module ::DiscourseSms
         )
 
       begin
-        ApiClient.new.send_code(phone: phone)
+        deliver_code(phone: phone, user: nil, ttl: ttl)
       rescue ApiClient::RejectedError => e
         challenge.destroy!
         return render_error(:provider_rejected, message: e.message)
@@ -169,7 +169,7 @@ module ::DiscourseSms
         return render_error(:code_expired) if challenge.expired?
         return render_error(:too_many_attempts) if challenge.attempts_exhausted?
 
-        which = verify_with_provider(challenge.phone_number, code)
+        which = verify_with_provider(challenge.phone_number, code, user: nil)
         return which if performed?
 
         if which == true
@@ -244,7 +244,7 @@ module ::DiscourseSms
         )
 
       begin
-        ApiClient.new.send_code(phone: phone, user: current_user)
+        deliver_code(phone: phone, user: current_user, ttl: ttl)
       rescue ApiClient::RejectedError => e
         challenge.destroy!
         return render_error(:provider_rejected, message: e.message)
@@ -293,7 +293,7 @@ module ::DiscourseSms
         return render_error(:code_expired) if challenge.expired?
         return render_error(:too_many_attempts) if challenge.attempts_exhausted?
 
-        which = verify_with_provider(challenge.phone_number, code)
+        which = verify_with_provider(challenge.phone_number, code, user: current_user)
         return which if performed?
 
         if which == true
@@ -378,7 +378,22 @@ module ::DiscourseSms
       RateLimiter.new(nil, "sms-register-verify-phone-#{phone_key}", 60, 1.hour).performed!
     end
 
-    def verify_with_provider(phone, code)
+    # Debug targets never call the provider. The code is generated locally,
+    # printed to the Rails log, and stored in Redis, so every send path behaves
+    # the same way for the browser and the App.
+    def deliver_code(phone:, user:, ttl:)
+      if DebugVerification.target?(phone: phone, user: user)
+        DebugVerification.issue_code(phone: phone, user: user, ttl: ttl)
+      else
+        ApiClient.new.send_code(phone: phone, user: user)
+      end
+    end
+
+    def verify_with_provider(phone, code, user: nil)
+      if DebugVerification.target?(phone: phone, user: user)
+        return DebugVerification.verify_code(phone: phone, code: code)
+      end
+
       ApiClient.new.verify_code(phone: phone, code: code)
     rescue ApiClient::ConfigurationError
       render_error(:provider_not_configured)

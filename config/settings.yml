@@ -98,3 +98,16 @@ plugins:
     default: "message"
   sms_debug_logging:
     default: false
+  # 调试用：这些用户名或手机号在发送、校验验证码时绕过外部短信接口。
+  # 验证码会打印到 Rails 日志并保存在 Redis 中，校验时从 Redis 读取。
+  # 仅用于开发和测试站点，生产环境请保持为空。
+  sms_debug_usernames:
+    default: ""
+    type: list
+    list_type: simple
+    allow_any: true
+  sms_debug_phone_numbers:
+    default: ""
+    type: list
+    list_type: simple
+    allow_any: true

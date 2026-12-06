@@ -60,3 +60,5 @@ en:
     sms_verify_success_value: "Expected value at the verification success JSON path. Leave blank to accept any truthy value. When the path is blank, any 2xx response is treated as success."
     sms_error_message_json_path: "Optional dot-separated JSON path used to read the error message from a provider response, for example <code>message</code> or <code>data.message</code>."
     sms_debug_logging: "Log SMS provider request status codes and durations to the Discourse log."
+    sms_debug_usernames: "Debug only: usernames that bypass the external SMS provider when sending and verifying codes. The code is written to the Rails log and stored in Redis, and verification reads it from Redis. Keep empty in production."
+    sms_debug_phone_numbers: "Debug only: phone numbers (E.164 or numbers using the default country code) that bypass the external SMS provider when sending and verifying codes. The code is written to the Rails log and stored in Redis, and verification reads it from Redis. Keep empty in production."

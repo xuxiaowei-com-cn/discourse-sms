@@ -28,6 +28,7 @@ one API to verify it.
 - Optionally disable changing an already bound phone number.
 - Rate limits: resend cooldown, sends per account per hour, and sends per phone number per hour.
 - Verification challenges with a TTL and a limited number of attempts.
+- Optional debug mode: configured usernames or phone numbers skip the SMS provider, with codes written to the log and kept in Redis.
 - Provider authentication with a bearer token (or a custom header/scheme).
 - Provider success detection through HTTP status or a configurable JSON path.
 - Server-side verification only: the provider token is never exposed to the browser.
@@ -50,11 +51,12 @@ one API to verify it.
    phone number plus the captcha token to `POST /sms/send_code`.
 3. When required, the server verifies the captcha with the provider. It then applies rate limits and
    calls the external **send** API.
-4. A verification challenge is stored for that account (the SMS code itself is never stored by
-   Discourse).
+4. A verification challenge is stored for that account. The SMS code itself is never stored by
+   Discourse, except for debug targets (see [Debug mode](#debug-mode)), whose codes live in Redis.
 5. The member enters the code from the SMS. The browser calls `POST /sms/verify_code`.
-6. The server calls the external **verify** API. On success, the phone number is saved as the
-   member's verified binding and the challenge is deleted.
+6. Normally the server calls the external **verify** API; debug targets are checked against Redis
+   instead. On success, the phone number is saved as the member's verified binding and the challenge
+   is deleted.
 
 The current binding is available at `GET /sms/status` (authenticated) and is also exposed as
 `sms_phone_verified` / `sms_phone_masked` on the `current_user` serializer.
@@ -208,6 +210,30 @@ All settings are under **Admin → Settings → Plugins**.
 | `sms_verify_success_value` | empty | Expected value at that path. |
 | `sms_error_message_json_path` | `message` | JSON path used to read a provider error message. |
 | `sms_debug_logging` | `false` | Log provider status codes and durations. |
+| `sms_debug_usernames` | empty | Debug only: usernames that skip the SMS provider; generated codes are logged and stored in Redis. |
+| `sms_debug_phone_numbers` | empty | Debug only: phone numbers that skip the SMS provider; generated codes are logged and stored in Redis. |
+
+### Debug mode
+
+For development and staging sites, `sms_debug_usernames` and `sms_debug_phone_numbers` add a local
+bypass:
+
+- When a configured **username** sends or verifies a code, or the target **phone number** is
+  configured, the plugin does not call the external send/verify APIs.
+- On send, a random 6-digit code is generated, written to the Rails log at warning level, and stored
+  in Redis for `sms_code_ttl_minutes` minutes.
+- On verify, the entered code is compared with the Redis value. A matching code is accepted once and
+  removed from Redis.
+
+The usual Captcha and rate-limit checks still apply. Registration has no account yet, so only
+`sms_debug_phone_numbers` applies there; `sms_debug_usernames` covers signed-in flows. Keep both
+lists empty in production.
+
+Example log line:
+
+```
+[discourse-sms] debug SMS code for +8613800138000 (user dev): 123456
+```
 
 ## External API contract
 
@@ -236,8 +262,9 @@ contains the phone number and code.
 During registration no account exists yet, so the registration send request contains only the phone
 number and `purpose`; the `user_id` and `email` fields are omitted.
 
-The provider generates the code and delivers it by SMS. Because Discourse does not store the code,
-the same provider must be able to verify it.
+The provider generates the code and delivers it by SMS. In normal mode Discourse does not store the
+code, so the same provider must be able to verify it. Debug targets are the exception: their codes
+are generated locally and kept in Redis.
 
 ### Verify a code
 
@@ -527,7 +554,8 @@ off restores normal blocking behavior when `sms_require_phone_binding` is still 
 
 - The external API token is a Discourse secret setting and is never sent to the browser.
 - The send request includes the member ID and email; configure blank field names if the provider must not receive them. Registration sends omit both because no account exists yet.
-- Verification codes are never stored in the database.
+- Verification codes are never stored in the database. Debug codes for configured debug targets are
+  kept in Redis with a TTL and are removed after successful verification.
 - Registration tokens are stored only as SHA-256 digests, expire after `sms_registration_token_ttl_minutes`, and are consumed when the account is created.
 - Registration and phone-change code sending never reveal whether a phone is already bound. Binding checks run only after the SMS code has been successfully verified, which prevents phone-number enumeration.
 - A phone number can belong to only one account (database unique indexes).

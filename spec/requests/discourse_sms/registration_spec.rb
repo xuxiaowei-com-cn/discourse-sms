@@ -59,6 +59,32 @@ RSpec.describe "discourse-sms registration verification" do
       expect(a_request(:post, send_url)).to have_been_made.once
     end
 
+    it "skips the provider and verifies a debug code from Redis" do
+      SiteSetting.sms_debug_phone_numbers = phone
+
+      request_code
+
+      expect(response.status).to eq(200)
+      expect(a_request(:post, send_url)).not_to have_been_made
+
+      code = Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))
+      expect(code).to match(/\A\d{6}\z/)
+
+      post "/sms/registration/verify_code.json",
+           params: {
+             sms_phone: "13800138000",
+             sms_code: code,
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["registration_token"]).to be_present
+      expect(a_request(:post, verify_url)).not_to have_been_made
+      expect(Discourse.redis.get(DiscourseSms::DebugVerification.redis_key(phone))).to be_nil
+    end
+
     it "records the request IP and user agent on the challenge" do
       post "/sms/registration/send_code.json",
            params: {
