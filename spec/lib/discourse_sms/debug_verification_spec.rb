@@ -57,20 +57,24 @@ RSpec.describe DiscourseSms::DebugVerification do
 
   describe ".issue_code" do
     it "stores a six digit code in Redis and writes it to the log" do
-      expect(Rails.logger).to receive(:warn).with(
-        /debug SMS code for #{Regexp.escape(phone)} \(user #{user.username}\): \d{6}/,
-      )
+      allow(Rails.logger).to receive(:warn)
 
       described_class.issue_code(phone: phone, user: user, ttl: 10.minutes)
+
+      expect(Rails.logger).to have_received(:warn).with(
+        /debug SMS code for #{Regexp.escape(phone)} \(user #{user.username}\): \d{6}/,
+      )
 
       expect(Discourse.redis.get(redis_key)).to match(/\A\d{6}\z/)
       expect(Discourse.redis.ttl(redis_key)).to be_within(5).of(600)
     end
 
     it "labels registration codes" do
-      expect(Rails.logger).to receive(:warn).with(/\(registration\): \d{6}/)
+      allow(Rails.logger).to receive(:warn)
 
       described_class.issue_code(phone: phone, user: nil, ttl: 10.minutes)
+
+      expect(Rails.logger).to have_received(:warn).with(/\(registration\): \d{6}/)
     end
   end
 
