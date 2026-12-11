@@ -22,12 +22,13 @@ zh_CN:
       registration_disabled: "站点未启用注册手机号验证。"
       app_registration_disabled: "站点未启用 App 内注册手机号验证。"
       phone_change_disabled: "站点不允许更换已绑定的手机号。"
+      phone_binding_required: "请先绑定手机号：前往“偏好设置 → 安全性”完成绑定后，即可发帖、回复、发送私信或聊天。"
       registration_phone_required: "注册前请先完成手机号验证。"
 
   site_settings:
     sms_enabled: "启用通过外部短信服务验证手机号。"
     sms_require_captcha: "发送短信验证码前要求完成人机验证（Captcha）。强烈建议保持开启。需要启用并配置 discourse-captcha 插件。"
-    sms_require_phone_binding: "要求会员在发帖、回复或发送私信前绑定并验证手机号。浏览站点不受影响。"
+    sms_require_phone_binding: "要求会员在发帖、回复、发送私信或发送聊天消息前绑定并验证手机号。浏览站点与阅读聊天不受影响。"
     sms_force_phone_binding_redirect: "强制未绑定手机号的会员跳转到“偏好设置 → 安全”页面完成绑定。启用后也会同时要求绑定手机号；管理员可在后台关闭此设置。"
     sms_require_phone_on_signup: "要求新会员在注册时填写并验证手机号，未验证手机号将无法完成本地注册。"
     sms_require_phone_on_app_signup: "App 内注册时要求先验证手机号（Apple 等原生客户端使用；与网页注册开关分开）。"

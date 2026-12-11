@@ -21,7 +21,7 @@ one API to verify it.
 - Show a masked phone number after verification.
 - Configurable country code for members who type a number without `+`.
 - Captcha is required by default whenever a verification code is sent, and can be turned off by an administrator.
-- Optionally require phone binding before creating topics, replies, or personal messages, with group and username exemptions.
+- Optionally require phone binding before creating topics, replies, personal messages, or chat messages, with group and username exemptions.
 - Optionally force unbound members to **Preferences → Security** until they bind a phone number.
 - Optionally require phone verification during local registration; registration is refused without a verified phone number.
 - Optionally require phone verification for **in-app registration** with a separate switch (`sms_require_phone_on_app_signup`), used by native clients such as the iOS Apple sign-in plugin.
@@ -177,7 +177,7 @@ All settings are under **Admin → Settings → Plugins**.
 | --- | --- | --- |
 | `sms_enabled` | `false` | Turns the plugin on. |
 | `sms_require_captcha` | `true` | Requires a Captcha challenge before sending a code. Strongly recommended. |
-| `sms_require_phone_binding` | `false` | Requires a verified phone number before creating topics, replies, or personal messages. |
+| `sms_require_phone_binding` | `false` | Requires a verified phone number before creating topics, replies, personal messages, or chat messages. |
 | `sms_force_phone_binding_redirect` | `false` | Forces unbound members to **Preferences → Security**. Enabling it also makes phone binding required. |
 | `sms_require_phone_on_signup` | `false` | Requires local registrations to verify a phone number before the account is created. |
 | `sms_require_phone_on_app_signup` | `false` | Requires phone verification for in-app registration (native clients such as Apple sign-in). Independent of `sms_require_phone_on_signup`, which controls local web signups. |
@@ -483,8 +483,10 @@ Set `sms_require_phone_binding` to require a verified phone number before a memb
 - create a topic
 - reply to a topic
 - send a personal message
+- send a chat message (including thread replies and starting a chat thread)
 
-Reading and other account features remain available. Verified members are never blocked.
+Reading, reading chat, and other account features remain available. Verified members are never
+blocked.
 
 Members in `sms_skip_phone_binding_groups` (admins and moderators by default) or listed in
 `sms_skip_phone_binding_usernames` are exempt. System accounts, bots, and staged users are always
@@ -492,7 +494,9 @@ exempt so automated mail and system messages keep working. Clear the group list 
 enforce binding for staff too.
 
 When an unbound member is affected, a site-wide notice links them to **Preferences → Security** to
-bind a phone number.
+bind a phone number. Topic / reply / personal-message endpoints return 403 and the chat message
+endpoint returns 403, all with `error_type: "sms_phone_binding_required"` and a displayable reason,
+so native clients can open their binding page.
 
 Set `sms_force_phone_binding_redirect` to also redirect unbound members to
 `/my/preferences/security` whenever they try to open another page. The redirect uses the same
@@ -565,7 +569,7 @@ off restores normal blocking behavior when `sms_require_phone_binding` is still 
 - Phone bindings, history, and challenge records are retained by default when a user is destroyed or anonymized; enable `sms_delete_phone_data_on_user_delete` to remove them.
 - IP addresses and user agents are stored on bindings, history events, and challenges for audit and abuse investigation. They follow the same retention setting as bindings and history.
 - When `sms_require_captcha` is on, the send endpoint refuses to run unless captcha is enabled and configured.
-- When `sms_require_phone_binding` is on, unbound non-exempt accounts cannot create topics, replies, or personal messages.
+- When `sms_require_phone_binding` is on, unbound non-exempt accounts cannot create topics, replies, personal messages, or chat messages.
 - When `sms_require_phone_on_signup` is on, `UsersController#create` and the email-code signup path in `SessionController#verify_login_code` reject requests without a valid one-time registration token. The token is bound to the verified phone number, expires, and is single-use.
 - The `/sms/app/registration/*` endpoints skip CSRF because native clients have no browser session; they still require Captcha (when `sms_require_captcha` is on), IP/phone rate limits, and a one-time registration token. Do not use them from a browser as a CSRF bypass.
 - When `sms_force_phone_binding_redirect` is on, unbound non-exempt members are kept on **Preferences → Security**; login, signup, activation, password reset, admin, review, and wizard routes remain reachable.

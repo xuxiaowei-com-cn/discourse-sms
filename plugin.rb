@@ -29,12 +29,36 @@ after_initialize do
   require_relative "lib/discourse_sms/phone_verification"
   require_relative "lib/discourse_sms/debug_verification"
   require_relative "lib/discourse_sms/guardian_extension"
+  require_relative "lib/discourse_sms/chat_creation_extension"
+  require_relative "lib/discourse_sms/phone_binding_guard"
   require_relative "lib/discourse_sms/registration"
   require_relative "lib/discourse_sms/session_controller_extension"
   require_relative "lib/discourse_sms/users_controller_extension"
 
   reloadable_patch { Guardian.prepend(DiscourseSms::GuardianExtension) }
   reloadable_patch { ::UsersController.prepend(DiscourseSms::UsersControllerExtension) }
+  # discourse-chat is bundled with Discourse. Guard the prepends so this plugin
+  # still works on an installation where the chat plugin is absent.
+  reloadable_patch do
+    if defined?(::Chat::CreateMessage)
+      ::Chat::CreateMessage.prepend(DiscourseSms::ChatCreationExtension)
+    end
+    if defined?(::Chat::CreateThread)
+      ::Chat::CreateThread.prepend(DiscourseSms::ChatCreationExtension)
+    end
+  end
+  # Return a specific `sms_phone_binding_required` error for the endpoints that
+  # publish posts, private messages, and chat messages. The Guardian extension
+  # above remains as a second line of defense.
+  reloadable_patch do
+    ::PostsController.prepend(DiscourseSms::PhoneBindingGuard)
+    if defined?(::Chat::Api::ChannelMessagesController)
+      ::Chat::Api::ChannelMessagesController.prepend(DiscourseSms::PhoneBindingGuard)
+    end
+    if defined?(::Chat::Api::ChannelThreadsController)
+      ::Chat::Api::ChannelThreadsController.prepend(DiscourseSms::PhoneBindingGuard)
+    end
+  end
   reloadable_patch { ::SessionController.prepend(DiscourseSms::SessionControllerExtension) }
 
   add_to_serializer(

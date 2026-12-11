@@ -19,7 +19,7 @@
 - 验证成功后展示脱敏手机号。
 - 可配置默认国家区号，会员输入不带 `+` 的号码时自动补全。
 - 默认每次发送验证码都必须通过人机验证（Captcha），管理员可关闭该要求。
-- 可选：要求会员在发帖、回复或发送私信前绑定手机号，并支持按用户组或用户名豁免。
+- 可选：要求会员在发帖、回复、发送私信或聊天前绑定手机号，并支持按用户组或用户名豁免。
 - 可选：强制未绑定手机号的会员跳转到**偏好设置 → 安全性**完成绑定。
 - 可选：要求本地注册时填写并验证手机号，未验证手机号不允许注册。
 - 可选：App 内注册单独要求手机号验证（`sms_require_phone_on_app_signup`），供 Apple 等原生客户端使用。
@@ -166,7 +166,7 @@ sv restart unicorn
 | --- | --- | --- |
 | `sms_enabled` | `false` | 是否启用插件。 |
 | `sms_require_captcha` | `true` | 发送验证码前是否要求人机验证（Captcha）。强烈建议保持开启。 |
-| `sms_require_phone_binding` | `false` | 是否要求验证手机号后才能发帖、回复或发送私信。 |
+| `sms_require_phone_binding` | `false` | 是否要求验证手机号后才能发帖、回复、发送私信或发送聊天消息。 |
 | `sms_force_phone_binding_redirect` | `false` | 强制未绑定手机号的会员跳转到**偏好设置 → 安全性**；开启后也会同时要求绑定手机号。 |
 | `sms_require_phone_on_signup` | `false` | 本地注册时是否必须验证手机号，未验证不允许创建账号。 |
 | `sms_require_phone_on_app_signup` | `false` | App 内注册是否必须验证手机号（Apple 等原生客户端使用）；与网页注册开关 `sms_require_phone_on_signup` 分开。 |
@@ -449,14 +449,17 @@ Content-Type: application/json
 - 发布主题
 - 回复主题
 - 发送私信
+- 发送聊天消息（含话题回复与新建聊天主题）
 
-浏览和其他账号功能不受影响；已验证手机号的会员不会被拦截。
+浏览、阅读聊天和其他账号功能不受影响；已验证手机号的会员不会被拦截。
 
 `sms_skip_phone_binding_groups` 中的用户组（默认管理员和版主）以及
 `sms_skip_phone_binding_usernames` 中的用户名可跳过该要求。系统账号、机器人和暂存用户始终豁免，
 以免影响系统消息和邮件回复。如需对管理员也强制生效，清空用户组列表即可。
 
 被拦截的会员会在站点顶部看到提示，并可通过链接前往**偏好设置 → 安全性**绑定手机号。
+发帖 / 回复 / 私信 / 聊天接口都返回 403，响应体带
+`error_type: "sms_phone_binding_required"` 与一句可直接展示的原因，原生客户端据此弹「去绑定」。
 
 开启 `sms_force_phone_binding_redirect` 后，未绑定的会员访问其他页面时会被跳转到
 `/my/preferences/security`。该跳转使用相同的豁免规则，并在登录、注册、账号激活、密码重置、管理、
@@ -489,7 +492,7 @@ Content-Type: application/json
   `sms_max_sends_per_hour`。
 - **人机验证阻止发送** — 生产环境请保持 `sms require captcha` 开启。可以临时关闭用于排查，但
   此模式下只剩限流作为防滥用手段。
-- **开启强制绑定后会员无法发帖** — 将其加入 `sms skip phone binding groups` 或
+- **开启强制绑定后会员无法发帖 / 聊天** — 将其加入 `sms skip phone binding groups` 或
   `sms skip phone binding usernames`，或确认其已完成手机号验证。
 - **注册时提示必须先验证手机号** — 注册 Token 缺失、过期、已被使用，或与手机号不匹配。请重新验证
   手机号，并在 `sms_registration_token_ttl_minutes` 内完成注册。
@@ -519,7 +522,7 @@ Content-Type: application/json
 - 绑定、历史事件和验证挑战会记录 IP 地址和 User-Agent，用于审计和滥用排查；绑定、历史与验证挑战遵循同一保留开关。
 - 使用只追加的手机号历史表记录绑定、解绑和验证事件。
 - `sms_require_captcha` 开启时，人机验证未启用或未配置会拒绝发送。
-- `sms_require_phone_binding` 开启时，未绑定且不在豁免名单中的账号不能发帖、回复或发送私信。
+- `sms_require_phone_binding` 开启时，未绑定且不在豁免名单中的账号不能发帖、回复、发送私信或发送聊天消息。
 - `sms_require_phone_on_signup` 开启时，`UsersController#create` 和邮箱验证码注册路径 `SessionController#verify_login_code` 都会拒绝没有有效一次性注册 Token 的请求；Token 与已验证手机号绑定、会过期且只能使用一次。
 - `/sms/app/registration/*` 因为原生 App 没有浏览器会话而跳过 CSRF；它们仍然要求 Captcha（`sms_require_captcha` 开启时）、IP / 手机号限流和一次性注册 Token，不要把它当成浏览器的 CSRF 绕过入口。
 - `sms_force_phone_binding_redirect` 开启时，未绑定且不在豁免名单中的会员会被保持在**偏好设置 → 安全性**；登录、注册、激活、密码重置、管理、审核和向导页面仍可访问。
