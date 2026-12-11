@@ -4,7 +4,7 @@ require "rails_helper"
 
 RSpec.describe "Phone binding guard" do
   fab!(:user)
-  fab!(:other_user)
+  fab!(:other_user, :user)
   fab!(:topic)
   fab!(:channel, :chat_channel)
 
@@ -37,7 +37,11 @@ RSpec.describe "Phone binding guard" do
 
   it "returns the specific error for a new topic" do
     post "/posts.json",
-         params: { title: "test topic", raw: "test body", category: topic.category_id }
+         params: {
+           title: "test topic",
+           raw: "test body",
+           category: topic.category_id,
+         }
     expect_phone_binding_error
   end
 

@@ -36,5 +36,4 @@ module ::DiscourseSms
       true
     end
   end
-
 end
