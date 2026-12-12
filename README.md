@@ -185,7 +185,7 @@ All settings are under **Admin → Settings → Plugins**.
 | `sms_delete_phone_data_on_user_delete` | `false` | Deletes bindings, history, and challenge records when a member is destroyed or anonymized. Off by default so the audit trail is retained. |
 | `sms_registration_token_ttl_minutes` | `30` | How long the one-time registration token remains valid after phone verification. |
 | `sms_skip_phone_binding_groups` | `1\|2` | Groups that can skip the binding requirement. Defaults to admins and moderators. |
-| `sms_skip_phone_binding_usernames` | empty | Individual usernames that can skip the binding requirement (comma or `\|` separated). |
+| `sms_skip_phone_binding_usernames` | empty | Individual usernames that can skip the binding requirement. Add one username per entry. |
 | `sms_send_api_url` | empty | Absolute URL of the send-code API. |
 | `sms_verify_api_url` | empty | Absolute URL of the verify-code API. |
 | `sms_auth_token` | empty | Token sent with every provider request. Stored as a secret. |
@@ -492,6 +492,9 @@ Members in `sms_skip_phone_binding_groups` (admins and moderators by default) or
 `sms_skip_phone_binding_usernames` are exempt. System accounts, bots, and staged users are always
 exempt so automated mail and system messages keep working. Clear the group list if you want to
 enforce binding for staff too.
+
+The username list is stored as entries; comma separated values configured by earlier releases are
+still accepted.
 
 When an unbound member is affected, a site-wide notice links them to **Preferences → Security** to
 bind a phone number. Topic / reply / personal-message endpoints return 403 and the chat message

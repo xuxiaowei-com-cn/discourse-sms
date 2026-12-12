@@ -36,7 +36,7 @@ en:
     sms_delete_phone_data_on_user_delete: "Delete phone bindings, history, verification challenges, and the matching registration challenge when a member is destroyed or anonymized. Disabled by default so the audit trail is retained."
     sms_registration_token_ttl_minutes: "How long the one-time registration token remains valid after the phone number is verified. The member must finish registration within this window."
     sms_skip_phone_binding_groups: "Groups whose members can skip the phone binding requirement."
-    sms_skip_phone_binding_usernames: "Usernames that can skip the phone binding requirement. Separate multiple usernames with commas or <code>|</code>."
+    sms_skip_phone_binding_usernames: "Usernames that can skip the phone binding requirement. Add one username per entry."
     sms_send_api_url: "URL of the external API that sends an SMS verification code. The request body contains the phone number."
     sms_verify_api_url: "URL of the external API that verifies an SMS verification code. The request body contains the phone number and the code."
     sms_auth_token: "Token sent with every SMS API request. Leave blank if the provider does not require authentication."

@@ -31,6 +31,8 @@ module ::DiscourseSms
       group_ids.present? && user.in_any_groups?(group_ids)
     end
 
+    # The setting is an entry list, stored pipe separated. Values saved by
+    # earlier releases used commas, so keep accepting both separators.
     def skip_username?(user)
       usernames =
         SiteSetting

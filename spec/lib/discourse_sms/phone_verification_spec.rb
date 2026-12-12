@@ -53,6 +53,12 @@ RSpec.describe DiscourseSms::PhoneVerification do
   end
 
   it "does not require binding for usernames in the skip list" do
+    SiteSetting.sms_skip_phone_binding_usernames = "someone|#{user.username.upcase}"
+
+    expect(described_class.required_for?(user)).to eq(false)
+  end
+
+  it "still accepts comma separated values saved by earlier releases" do
     SiteSetting.sms_skip_phone_binding_usernames = "someone, #{user.username}"
 
     expect(described_class.required_for?(user)).to eq(false)

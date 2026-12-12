@@ -174,7 +174,7 @@ sv restart unicorn
 | `sms_delete_phone_data_on_user_delete` | `false` | 会员被删除或匿名化时是否删除手机号绑定、历史记录和验证挑战。默认关闭，保留审计数据。 |
 | `sms_registration_token_ttl_minutes` | `30` | 手机号验证通过后，一次性注册 Token 的有效期（分钟）。 |
 | `sms_skip_phone_binding_groups` | `1\|2` | 可跳过绑定要求的用户组。默认管理员和版主。 |
-| `sms_skip_phone_binding_usernames` | 空 | 可跳过绑定要求的用户名，多个用逗号或 `\|` 分隔。 |
+| `sms_skip_phone_binding_usernames` | 空 | 可跳过绑定要求的用户名，按条目逐个添加。 |
 | `sms_send_api_url` | 空 | 发送验证码 API 的完整 URL。 |
 | `sms_verify_api_url` | 空 | 校验验证码 API 的完整 URL。 |
 | `sms_auth_token` | 空 | 每次请求短信服务商时携带的 Token，作为密钥保存。 |
@@ -456,6 +456,8 @@ Content-Type: application/json
 `sms_skip_phone_binding_groups` 中的用户组（默认管理员和版主）以及
 `sms_skip_phone_binding_usernames` 中的用户名可跳过该要求。系统账号、机器人和暂存用户始终豁免，
 以免影响系统消息和邮件回复。如需对管理员也强制生效，清空用户组列表即可。
+
+用户名列表以条目形式保存；旧版本用逗号分隔的配置仍然有效。
 
 被拦截的会员会在站点顶部看到提示，并可通过链接前往**偏好设置 → 安全性**绑定手机号。
 发帖 / 回复 / 私信 / 聊天接口都返回 403，响应体带

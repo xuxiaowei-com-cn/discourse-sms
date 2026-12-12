@@ -32,8 +32,12 @@ plugins:
     list_type: compact
     default: "1|2"
     allow_any: false
+  # 跳过手机号绑定要求的用户名，按条目逐个添加（与 sms_debug_usernames 一致的输入方式）。
   sms_skip_phone_binding_usernames:
     default: ""
+    type: list
+    list_type: simple
+    allow_any: true
   sms_send_api_url:
     default: ""
   sms_verify_api_url:
