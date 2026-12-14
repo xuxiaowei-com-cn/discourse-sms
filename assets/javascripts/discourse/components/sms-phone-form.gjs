@@ -7,7 +7,9 @@ import { modifier } from "ember-modifier";
 import { ajax } from "discourse/lib/ajax";
 import { extractError } from "discourse/lib/ajax-error";
 import loadScript from "discourse/lib/load-script";
+import DNativeSelect from "discourse/ui-kit/d-native-select";
 import { i18n } from "discourse-i18n";
+import { defaultPhonePrefix, phonePrefixOptions } from "../lib/phone-prefixes";
 
 const CAPTCHA_CALLBACK = "discourseSmsCaptchaLoaded";
 const CAPTCHA_LOAD_TIMEOUT = 15000;
@@ -25,6 +27,7 @@ export default class SmsPhoneForm extends Component {
   @tracked editing = false;
   @tracked verifyingCurrent = false;
   @tracked phone = "";
+  @tracked phonePrefix = null;
   @tracked code = "";
   @tracked codeSent = false;
   @tracked sending = false;
@@ -166,11 +169,52 @@ export default class SmsPhoneForm extends Component {
       : "grecaptcha";
   }
 
+  get phonePrefixes() {
+    return phonePrefixOptions(this.siteSettings);
+  }
+
+  get selectedPhonePrefix() {
+    if (this.phonePrefix && this.phonePrefixes.includes(this.phonePrefix)) {
+      return this.phonePrefix;
+    }
+    return defaultPhonePrefix(this.siteSettings);
+  }
+
+  get phoneDigits() {
+    return this.phone.replace(/\D/g, "");
+  }
+
+  get phoneMissing() {
+    return this.verifyingCurrent ? !this.phone.trim() : !this.phoneDigits;
+  }
+
+  // Verifying the currently bound number accepts a full international number,
+  // so that a binding outside the allowed prefix list can still be verified.
+  get submittedPhone() {
+    const value = this.phone.trim();
+    if (
+      this.verifyingCurrent ||
+      value.startsWith("+") ||
+      value.startsWith("00")
+    ) {
+      return value;
+    }
+    return `${this.selectedPhonePrefix}${this.phoneDigits}`;
+  }
+
+  get phonePlaceholder() {
+    return i18n(
+      this.verifyingCurrent
+        ? "sms.current_phone_placeholder"
+        : "sms.phone_placeholder"
+    );
+  }
+
   get sendDisabled() {
     return (
       this.sending ||
       this.resendRemaining > 0 ||
-      (!this.verifyingCurrent && !this.phone.trim()) ||
+      this.phoneMissing ||
       !this.captchaConfigured
     );
   }
@@ -250,6 +294,13 @@ export default class SmsPhoneForm extends Component {
   }
 
   @action
+  onPrefixChange(prefix) {
+    this.phonePrefix = prefix;
+    this.error = null;
+    this.codeError = null;
+  }
+
+  @action
   onCodeInput(event) {
     this.code = event.target.value;
     this.codeError = null;
@@ -268,7 +319,7 @@ export default class SmsPhoneForm extends Component {
       return;
     }
 
-    if (!this.phone.trim()) {
+    if (this.phoneMissing) {
       this.error = i18n("sms.errors.phone_invalid");
       return;
     }
@@ -296,9 +347,9 @@ export default class SmsPhoneForm extends Component {
       const data = this.verifyingCurrent
         ? {
             purpose: "verify_current_phone",
-            sms_phone: this.phone.trim(),
+            sms_phone: this.submittedPhone,
           }
-        : { sms_phone: this.phone.trim() };
+        : { sms_phone: this.submittedPhone };
 
       if (token) {
         data.captcha_token = token;
@@ -663,22 +714,41 @@ export default class SmsPhoneForm extends Component {
                       {{i18n "sms.phone_label"}}
                     {{/if}}
                   </label>
-                  <input
-                    id="sms-phone-number"
-                    class="input-large sms-phone-input"
-                    type="text"
-                    inputmode="tel"
-                    autocomplete="off"
-                    autocapitalize="none"
-                    spellcheck="false"
-                    data-1p-ignore
-                    data-lpignore="true"
-                    data-form-type="other"
-                    disabled={{this.codeSent}}
-                    placeholder={{i18n "sms.phone_placeholder"}}
-                    value={{this.phone}}
-                    {{on "input" this.onPhoneInput}}
-                  />
+                  <div class="sms-phone-field">
+                    {{#unless this.verifyingCurrent}}
+                      <DNativeSelect
+                        class="sms-phone-prefix"
+                        @value={{this.selectedPhonePrefix}}
+                        @onChange={{this.onPrefixChange}}
+                        @includeNone={{false}}
+                        disabled={{this.codeSent}}
+                        aria-label={{i18n "sms.phone_prefix_label"}}
+                        as |select|
+                      >
+                        {{#each this.phonePrefixes as |prefix|}}
+                          <select.Option
+                            @value={{prefix}}
+                          >{{prefix}}</select.Option>
+                        {{/each}}
+                      </DNativeSelect>
+                    {{/unless}}
+                    <input
+                      id="sms-phone-number"
+                      class="input-large sms-phone-input"
+                      type="text"
+                      inputmode="tel"
+                      autocomplete="off"
+                      autocapitalize="none"
+                      spellcheck="false"
+                      data-1p-ignore
+                      data-lpignore="true"
+                      data-form-type="other"
+                      disabled={{this.codeSent}}
+                      placeholder={{this.phonePlaceholder}}
+                      value={{this.phone}}
+                      {{on "input" this.onPhoneInput}}
+                    />
+                  </div>
                   <div class="instructions">
                     {{#if this.verifyingCurrent}}
                       {{i18n "sms.change_phone.enter_current_hint"}}

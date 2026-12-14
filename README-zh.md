@@ -86,7 +86,7 @@ App 内注册有独立的开关 `sms_require_phone_on_app_signup`，与网页注
 
 | 方法 | 路径 | 是否需要登录 | 说明 |
 |--|--|--|--|
-| GET | `/sms/config` | 否 | 公开配置：`enabled`、`require_captcha`、`captcha_provider`、`captcha_site_key`、`captcha_path`、`default_country_code`、`registration_enabled`、`require_phone_on_signup`、`require_phone_on_app_signup`、`resend_interval_seconds`、`code_ttl_minutes`、`max_verification_attempts`、`require_phone_binding`、`force_phone_binding_redirect`。`registration_enabled` 反映 App 开关；绝不返回短信服务 Token 或 Captcha secret。 |
+| GET | `/sms/config` | 否 | 公开配置：`enabled`、`require_captcha`、`captcha_provider`、`captcha_site_key`、`captcha_path`、`default_country_code`、`allowed_phone_prefixes`、`registration_enabled`、`require_phone_on_signup`、`require_phone_on_app_signup`、`resend_interval_seconds`、`code_ttl_minutes`、`max_verification_attempts`、`require_phone_binding`、`force_phone_binding_redirect`。`registration_enabled` 反映 App 开关；绝不返回短信服务 Token 或 Captcha secret。 |
 | GET | `/sms/captcha` | 否 | 给原生 App WebView 的论坛域名验证码页。必须加载这个 URL（不能加载本地 `file://` 页面），hCaptcha / reCAPTCHA 的 site key 才会接受论坛 origin；`/sms/config` 的 `captcha_path` 指向这里。 |
 | POST | `/sms/app/registration/send_code` | 否 | 参数 / 响应与 `/sms/registration/send_code` 相同：`sms_phone`、可选 `captcha_token`；返回 `{ success, masked_phone, expires_in, resend_after }`。 |
 | POST | `/sms/app/registration/verify_code` | 否 | 与 `/sms/registration/verify_code` 相同：`sms_phone`、`sms_code`；返回 `{ success, registration_token, phone_number, masked_phone, expires_in }`。 |
@@ -189,6 +189,7 @@ sv restart unicorn
 | `sms_purpose` | `bind_phone` | `purpose` 字段的值。留空则不发送该字段。 |
 | `sms_extra_params` | 空 | 合并到每次请求体中的 JSON 对象。 |
 | `sms_default_country_code` | `86` | 会员未输入 `+` 时使用的国家区号。 |
+| `sms_allowed_phone_prefixes` | `+86` | 允许绑定的手机号前缀（国家区号），按条目添加；留空时仅允许默认国家区号。表单的区号下拉选项也来自这里。 |
 | `sms_code_ttl_minutes` | `10` | 验证挑战有效期。 |
 | `sms_resend_interval_seconds` | `60` | 同一账号两次发送之间的最小间隔。 |
 | `sms_max_verification_attempts` | `5` | 单个挑战允许的最大失败次数。 |
@@ -476,6 +477,9 @@ Content-Type: application/json
 - 管理员打开其他会员的**偏好设置 → 安全性**页面时，只能只读查看对方脱敏后的手机号。
 - **更换手机号**使用相同的发送/校验流程；在新手机号验证成功前，旧绑定保持有效。关闭
   `sms_allow_phone_change` 后，已绑定会员只看到提示，不再显示更换按钮。
+- 输入新手机号的表单（注册、绑定、更换）会显示国家区号下拉，选项来自
+  `sms_allowed_phone_prefixes`，默认选中默认国家区号，后面填写区号之外的号码。前缀不在白名单内的号码
+  会返回「手机号无效」错误。更换手机号前验证当前绑定的号码不受白名单限制。
 - 开启 `sms_require_phone_on_signup` 后，注册表单会显示手机号验证区块；未完成验证无法创建账号，
   验证通过的手机会自动成为新账号的绑定。
 - 更换已绑定手机号时，必须先输入当前绑定的手机号；输入不一致会直接报错，一致时才向该号码发送验证码。验证通过后再向新手机号发送第二个验证码；`sms_require_captcha` 开启时两次发送都需要人机验证。

@@ -51,6 +51,54 @@ RSpec.describe DiscourseSms::PhoneNumber do
     end
   end
 
+  describe ".allowed_prefixes" do
+    it "normalizes configured entries" do
+      expect(described_class.allowed_prefixes("+86| 00852 ")).to eq(%w[86 852])
+      expect(described_class.allowed_prefixes(",+86|")).to eq(%w[86])
+    end
+
+    it "falls back to the default country code when the list is empty" do
+      expect(described_class.allowed_prefixes("")).to eq(%w[86])
+      expect(described_class.allowed_prefixes("", default_country_code: "1")).to eq(%w[1])
+    end
+  end
+
+  describe ".allowed_prefix?" do
+    it "accepts numbers that start with a configured prefix" do
+      expect(described_class.allowed_prefix?("+8613800138000", prefixes: "+86|+852")).to eq(true)
+    end
+
+    it "rejects numbers from other country codes" do
+      expect(described_class.allowed_prefix?("+14155552671", prefixes: "+86")).to eq(false)
+    end
+
+    it "accepts entries written without a plus or with leading zeros" do
+      expect(described_class.allowed_prefix?("+8613800138000", prefixes: "0086|+852")).to eq(
+        true,
+      )
+    end
+
+    it "falls back to the default country code when the list is empty" do
+      expect(described_class.allowed_prefix?("+8613800138000", prefixes: "")).to eq(true)
+      expect(described_class.allowed_prefix?("+14155552671", prefixes: "")).to eq(false)
+    end
+
+    it "uses the configured default country code as the fallback" do
+      expect(
+        described_class.allowed_prefix?(
+          "+14155552671",
+          prefixes: "",
+          default_country_code: "1",
+        ),
+      ).to eq(true)
+    end
+
+    it "rejects blank and malformed numbers" do
+      expect(described_class.allowed_prefix?(nil, prefixes: "+86")).to eq(false)
+      expect(described_class.allowed_prefix?("+86abc", prefixes: "+86")).to eq(false)
+    end
+  end
+
   describe ".valid?" do
     it "accepts E.164 numbers" do
       expect(described_class.valid?("+8613800138000")).to eq(true)

@@ -74,6 +74,14 @@ plugins:
   sms_default_country_code:
     default: "86"
     client: true
+  # 允许绑定的手机号前缀白名单（国家区号），逐条添加；
+  # 留空时仅允许使用默认国家区号。表单中的区号下拉选项也来自这里。
+  sms_allowed_phone_prefixes:
+    default: "+86"
+    type: list
+    list_type: simple
+    allow_any: true
+    client: true
   sms_code_ttl_minutes:
     default: 10
     min: 1

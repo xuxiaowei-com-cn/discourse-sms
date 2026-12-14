@@ -96,7 +96,7 @@ them as a CSRF bypass from a browser.
 
 | Method | Path | Login required | Notes |
 |--|--|--|--|
-| GET | `/sms/config` | No | Public configuration: `enabled`, `require_captcha`, `captcha_provider`, `captcha_site_key`, `captcha_path`, `default_country_code`, `registration_enabled`, `require_phone_on_signup`, `require_phone_on_app_signup`, `resend_interval_seconds`, `code_ttl_minutes`, `max_verification_attempts`, `require_phone_binding`, `force_phone_binding_redirect`. `registration_enabled` reflects `sms_require_phone_on_app_signup`. Never returns the provider token or Captcha secret. |
+| GET | `/sms/config` | No | Public configuration: `enabled`, `require_captcha`, `captcha_provider`, `captcha_site_key`, `captcha_path`, `default_country_code`, `allowed_phone_prefixes`, `registration_enabled`, `require_phone_on_signup`, `require_phone_on_app_signup`, `resend_interval_seconds`, `code_ttl_minutes`, `max_verification_attempts`, `require_phone_binding`, `force_phone_binding_redirect`. `registration_enabled` reflects `sms_require_phone_on_app_signup`. Never returns the provider token or Captcha secret. |
 | GET | `/sms/captcha` | No | Forum-hosted Captcha HTML for the native app WebView. Load this URL (not a local `file://` page) so the hCaptcha / reCAPTCHA site key sees the forum origin. `captcha_path` in `/sms/config` points here. |
 | POST | `/sms/app/registration/send_code` | No | Same parameters/response as `/sms/registration/send_code`: `sms_phone`, optional `captcha_token`; returns `{ success, masked_phone, expires_in, resend_after }`. |
 | POST | `/sms/app/registration/verify_code` | No | Same as `/sms/registration/verify_code`: `sms_phone`, `sms_code`; returns `{ success, registration_token, phone_number, masked_phone, expires_in }`. |
@@ -200,6 +200,7 @@ All settings are under **Admin → Settings → Plugins**.
 | `sms_purpose` | `bind_phone` | Value of the `purpose` field. Leave blank to omit it. |
 | `sms_extra_params` | empty | JSON object merged into every request body. |
 | `sms_default_country_code` | `86` | Country code added when a member omits `+`. |
+| `sms_allowed_phone_prefixes` | `+86` | Phone prefixes (country codes) that may be registered, added as entries. Empty falls back to the default country code. Also drives the country code selector on phone forms. |
 | `sms_code_ttl_minutes` | `10` | Challenge lifetime. |
 | `sms_resend_interval_seconds` | `60` | Minimum delay between codes for one account. |
 | `sms_max_verification_attempts` | `5` | Failed attempts allowed for one challenge. |
@@ -519,6 +520,10 @@ off restores normal blocking behavior when `sms_require_phone_binding` is still 
 - **Change phone number** starts the same send/verify flow; the old binding stays active until the
   new number is verified. When `sms_allow_phone_change` is off, bound members see a notice instead of
   the change button.
+- New-phone forms (signup, bind, and change number) show a required country code selector built from
+  `sms_allowed_phone_prefixes`, defaulting to the default country code, followed by the local number.
+  Numbers whose prefix is not allowed are rejected with the invalid-phone error. The currently
+  bound number can still be verified before a change even if its prefix is no longer allowed.
 - When `sms_require_phone_on_signup` is on, the signup form includes a phone verification section.
   The account cannot be created until the phone number is verified; the verified number becomes the
   new account's binding automatically.

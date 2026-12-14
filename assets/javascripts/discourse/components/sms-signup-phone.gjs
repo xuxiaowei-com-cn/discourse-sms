@@ -7,7 +7,9 @@ import { modifier } from "ember-modifier";
 import { ajax } from "discourse/lib/ajax";
 import { extractError } from "discourse/lib/ajax-error";
 import loadScript from "discourse/lib/load-script";
+import DNativeSelect from "discourse/ui-kit/d-native-select";
 import { i18n } from "discourse-i18n";
+import { defaultPhonePrefix, phonePrefixOptions } from "../lib/phone-prefixes";
 
 const CAPTCHA_CALLBACK = "discourseSmsSignupCaptchaLoaded";
 const CAPTCHA_LOAD_TIMEOUT = 15000;
@@ -20,6 +22,7 @@ export default class SmsSignupPhone extends Component {
   @service smsSignup;
 
   @tracked phone = "";
+  @tracked phonePrefix = null;
   @tracked code = "";
   @tracked codeSent = false;
   @tracked sending = false;
@@ -184,11 +187,34 @@ export default class SmsSignupPhone extends Component {
       : "grecaptcha";
   }
 
+  get phonePrefixes() {
+    return phonePrefixOptions(this.siteSettings);
+  }
+
+  get selectedPhonePrefix() {
+    if (this.phonePrefix && this.phonePrefixes.includes(this.phonePrefix)) {
+      return this.phonePrefix;
+    }
+    return defaultPhonePrefix(this.siteSettings);
+  }
+
+  get phoneDigits() {
+    return this.phone.replace(/\D/g, "");
+  }
+
+  get fullPhone() {
+    const value = this.phone.trim();
+    if (value.startsWith("+") || value.startsWith("00")) {
+      return value;
+    }
+    return `${this.selectedPhonePrefix}${this.phoneDigits}`;
+  }
+
   get sendDisabled() {
     return (
       this.sending ||
       this.resendRemaining > 0 ||
-      !this.phone.trim() ||
+      !this.phoneDigits ||
       !this.captchaConfigured
     );
   }
@@ -200,6 +226,14 @@ export default class SmsSignupPhone extends Component {
   @action
   onPhoneInput(event) {
     this.phone = event.target.value;
+    this.error = null;
+    this.success = null;
+    this.smsSignup.reset();
+  }
+
+  @action
+  onPrefixChange(prefix) {
+    this.phonePrefix = prefix;
     this.error = null;
     this.success = null;
     this.smsSignup.reset();
@@ -224,7 +258,7 @@ export default class SmsSignupPhone extends Component {
       return;
     }
 
-    if (!this.phone.trim()) {
+    if (!this.phoneDigits) {
       this.error = i18n("sms.errors.phone_invalid");
       return;
     }
@@ -248,7 +282,7 @@ export default class SmsSignupPhone extends Component {
         this.captchaLoadFailed = false;
       }
 
-      const data = { sms_phone: this.phone.trim() };
+      const data = { sms_phone: this.fullPhone };
       if (token) {
         data.captcha_token = token;
       }
@@ -294,7 +328,7 @@ export default class SmsSignupPhone extends Component {
       const result = await ajax("/sms/registration/verify_code.json", {
         type: "POST",
         data: {
-          sms_phone: this.phone.trim(),
+          sms_phone: this.fullPhone,
           sms_code: this.code.trim(),
         },
       });
@@ -510,22 +544,37 @@ export default class SmsSignupPhone extends Component {
           </div>
           <div class="instructions">{{i18n "sms.signup.verified"}}</div>
         {{else}}
-          <input
-            id="sms-signup-phone"
-            class="input-large sms-phone-input"
-            type="text"
-            inputmode="tel"
-            autocomplete="off"
-            autocapitalize="none"
-            spellcheck="false"
-            data-1p-ignore
-            data-lpignore="true"
-            data-form-type="other"
-            disabled={{this.codeSent}}
-            placeholder={{i18n "sms.phone_placeholder"}}
-            value={{this.phone}}
-            {{on "input" this.onPhoneInput}}
-          />
+          <div class="sms-phone-field">
+            <DNativeSelect
+              class="sms-phone-prefix"
+              @value={{this.selectedPhonePrefix}}
+              @onChange={{this.onPrefixChange}}
+              @includeNone={{false}}
+              disabled={{this.codeSent}}
+              aria-label={{i18n "sms.phone_prefix_label"}}
+              as |select|
+            >
+              {{#each this.phonePrefixes as |prefix|}}
+                <select.Option @value={{prefix}}>{{prefix}}</select.Option>
+              {{/each}}
+            </DNativeSelect>
+            <input
+              id="sms-signup-phone"
+              class="input-large sms-phone-input"
+              type="text"
+              inputmode="tel"
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
+              data-1p-ignore
+              data-lpignore="true"
+              data-form-type="other"
+              disabled={{this.codeSent}}
+              placeholder={{i18n "sms.phone_placeholder"}}
+              value={{this.phone}}
+              {{on "input" this.onPhoneInput}}
+            />
+          </div>
           <div class="instructions">{{i18n "sms.phone_hint"}}</div>
 
           {{#if this.captchaRequired}}

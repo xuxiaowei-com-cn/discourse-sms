@@ -141,6 +141,23 @@ RSpec.describe "discourse-sms registration verification" do
       expect(response.parsed_body["masked_phone"]).to eq("+8613******00")
     end
 
+    it "rejects a phone prefix that is not allowed" do
+      SiteSetting.sms_allowed_phone_prefixes = "+86"
+
+      post "/sms/registration/send_code.json",
+           params: {
+             sms_phone: "+14155552671",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(422)
+      expect(response.parsed_body["errors"].first).to eq(I18n.t("sms.errors.phone_invalid"))
+      expect(a_request(:post, send_url)).not_to have_been_made
+    end
+
     it "rejects a code for a different phone number" do
       request_code
 

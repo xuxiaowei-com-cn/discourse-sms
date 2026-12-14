@@ -46,6 +46,13 @@ module ::DiscourseSms
                  DiscourseSms::Captcha.enabled? ? DiscourseSms::Captcha.provider : nil,
                captcha_site_key: DiscourseSms::Captcha.site_key,
                default_country_code: SiteSetting.sms_default_country_code,
+               allowed_phone_prefixes:
+                 DiscourseSms::PhoneNumber
+                   .allowed_prefixes(
+                     SiteSetting.sms_allowed_phone_prefixes,
+                     default_country_code: SiteSetting.sms_default_country_code,
+                   )
+                   .map { |code| "+#{code}" },
                allow_phone_change: SiteSetting.sms_allow_phone_change,
                resend_interval_seconds: SiteSetting.sms_resend_interval_seconds,
                code_ttl_minutes: SiteSetting.sms_code_ttl_minutes,
@@ -208,6 +215,9 @@ module ::DiscourseSms
         return render_error(:current_phone_not_bound) if binding.nil?
         return render_error(:phone_change_disabled) if !SiteSetting.sms_allow_phone_change
 
+        # Prefix restrictions only govern new numbers; a member whose bound
+        # number was later disallowed must still be able to verify it in
+        # order to switch to an allowed number.
         phone =
           PhoneNumber.normalize(
             params[:sms_phone],
@@ -222,6 +232,7 @@ module ::DiscourseSms
             default_country_code: SiteSetting.sms_default_country_code,
           )
         return render_error(:phone_invalid) if phone.nil?
+        return render_error(:phone_invalid) if !phone_prefix_allowed?(phone)
 
         if PhoneBinding.verified?(current_user)
           return render_error(:phone_change_disabled) if !SiteSetting.sms_allow_phone_change
@@ -333,8 +344,20 @@ module ::DiscourseSms
     end
 
     def registration_phone
-      PhoneNumber.normalize(
-        params[:sms_phone],
+      phone =
+        PhoneNumber.normalize(
+          params[:sms_phone],
+          default_country_code: SiteSetting.sms_default_country_code,
+        )
+      return nil if phone.nil? || !phone_prefix_allowed?(phone)
+
+      phone
+    end
+
+    def phone_prefix_allowed?(phone)
+      PhoneNumber.allowed_prefix?(
+        phone,
+        prefixes: SiteSetting.sms_allowed_phone_prefixes,
         default_country_code: SiteSetting.sms_default_country_code,
       )
     end

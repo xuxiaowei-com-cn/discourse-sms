@@ -51,6 +51,7 @@ zh_CN:
     sms_purpose: "每次请求中以 <code>purpose</code> 字段发送的值。留空则不发送该字段。"
     sms_extra_params: "合并到每次短信服务请求中的可选 JSON 对象，例如 <code>{\"appId\":\"123\"}</code>。"
     sms_default_country_code: "会员输入不带 <code>+</code> 的手机号时使用的国家区号。"
+    sms_allowed_phone_prefixes: "允许绑定的手机号前缀（国家区号），例如 <code>+86</code>。按条目逐个添加；表单区号下拉的选项也来自这里。留空时仅允许使用默认国家区号。"
     sms_code_ttl_minutes: "验证码的有效期（分钟）。"
     sms_resend_interval_seconds: "同一账号两次获取验证码之间的最小间隔（秒）。设置为 0 可关闭冷却时间。"
     sms_max_verification_attempts: "同一验证码允许的最大失败次数。"

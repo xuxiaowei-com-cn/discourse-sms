@@ -254,6 +254,39 @@ RSpec.describe DiscourseSms::SmsController do
       expect(a_request(:post, send_url)).not_to have_been_made
     end
 
+    it "rejects a phone prefix that is not allowed" do
+      SiteSetting.sms_allowed_phone_prefixes = "+86"
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "+14155552671",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(422)
+      expect(response.parsed_body["errors"].first).to eq(I18n.t("sms.errors.phone_invalid"))
+      expect(a_request(:post, send_url)).not_to have_been_made
+    end
+
+    it "accepts a phone number from another configured prefix" do
+      SiteSetting.sms_allowed_phone_prefixes = "+86|+852"
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "+85291234567",
+             captcha_token: "captcha-token",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(response.parsed_body["masked_phone"]).to eq("+8529******67")
+    end
+
     it "records the request IP and user agent on the challenge" do
       post "/sms/send_code.json",
            params: {
@@ -335,6 +368,22 @@ RSpec.describe DiscourseSms::SmsController do
       )
       stub_request(:post, send_url).to_return(status: 200, body: '{"ok":true}')
       stub_request(:post, verify_url).to_return(status: 200, body: '{"success":true}')
+    end
+
+    it "still lets a member verify a bound number outside the allowed prefixes" do
+      SiteSetting.sms_allowed_phone_prefixes = "+852"
+
+      post "/sms/send_code.json",
+           params: {
+             purpose: "verify_current_phone",
+             sms_phone: old_phone,
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      expect(a_request(:post, send_url)).to have_been_made
     end
 
     it "rejects a current phone number that does not match the binding" do
@@ -788,6 +837,7 @@ RSpec.describe DiscourseSms::SmsController do
       json = response.parsed_body
       expect(json["enabled"]).to eq(true)
       expect(json["default_country_code"]).to eq("86")
+      expect(json["allowed_phone_prefixes"]).to eq(["+86"])
       expect(json["registration_enabled"]).to eq(false)
       expect(json).not_to have_key("sms_auth_token")
       expect(json).not_to have_key("captcha_secret")

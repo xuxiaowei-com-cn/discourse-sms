@@ -26,7 +26,7 @@ module ::DiscourseSms
         digits = value
         return nil unless digits.match?(/\A\d+\z/)
 
-        country_code = default_country_code.to_s.gsub(/\D/, "").sub(/\A0+/, "")
+        country_code = normalize_country_code(default_country_code)
         return nil if country_code.blank?
 
         digits = country_code + digits unless digits.start_with?(country_code)
@@ -35,6 +35,32 @@ module ::DiscourseSms
       return nil unless digits.match?(E164_REGEX)
 
       "+#{digits}"
+    end
+
+    # Allowed prefixes are configured as an entry list. Entries may be written
+    # as +86, 86, or 0086; an empty list falls back to the default country code
+    # so clearing the list never silently allows every country code.
+    def allowed_prefixes(raw, default_country_code: DEFAULT_COUNTRY_CODE)
+      codes =
+        raw.to_s.split(/[|,]/).filter_map { |value| normalize_country_code(value) }
+      return codes if codes.present?
+
+      [normalize_country_code(default_country_code)].compact
+    end
+
+    def allowed_prefix?(phone, prefixes:, default_country_code: DEFAULT_COUNTRY_CODE)
+      return false if phone.blank?
+
+      digits = phone.to_s.delete_prefix("+")
+      return false if !digits.match?(/\A\d+\z/)
+
+      allowed_prefixes(prefixes, default_country_code: default_country_code).any? do |code|
+        digits.start_with?(code)
+      end
+    end
+
+    def normalize_country_code(value)
+      value.to_s.gsub(/\D/, "").sub(/\A0+/, "").presence
     end
 
     def valid?(phone)
