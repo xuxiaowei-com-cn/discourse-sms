@@ -91,7 +91,7 @@ module ::DiscourseSms
     end
 
     def post(uri, data, label:, user_id: nil)
-      request = Net::HTTP::Post.new(uri.request_uri)
+      request = FinalDestination::HTTP::Post.new(uri.request_uri)
       request["Accept"] = "application/json"
       apply_auth(request)
       apply_body(request, data)
@@ -99,7 +99,7 @@ module ::DiscourseSms
       started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
       response =
-        Net::HTTP.start(
+        FinalDestination::HTTP.start(
           uri.hostname,
           uri.port,
           use_ssl: uri.scheme == "https",
