@@ -41,8 +41,7 @@ module ::DiscourseSms
     # as +86, 86, or 0086; an empty list falls back to the default country code
     # so clearing the list never silently allows every country code.
     def allowed_prefixes(raw, default_country_code: DEFAULT_COUNTRY_CODE)
-      codes =
-        raw.to_s.split(/[|,]/).filter_map { |value| normalize_country_code(value) }
+      codes = raw.to_s.split(/[|,]/).filter_map { |value| normalize_country_code(value) }
       return codes if codes.present?
 
       [normalize_country_code(default_country_code)].compact
