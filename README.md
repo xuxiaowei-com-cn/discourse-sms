@@ -201,6 +201,7 @@ All settings are under **Admin → Settings → Plugins**.
 | `sms_extra_params` | empty | JSON object merged into every request body. |
 | `sms_default_country_code` | `86` | Country code added when a member omits `+`. |
 | `sms_allowed_phone_prefixes` | `+86` | Phone prefixes (country codes) that may be registered, added as entries. Empty falls back to the default country code. Also drives the country code selector on phone forms. |
+| `sms_webhook_include_phone_number` | `false` | Include the full (unmasked) phone number in user webhook payloads. The masked number is always included. |
 | `sms_code_ttl_minutes` | `10` | Challenge lifetime. |
 | `sms_resend_interval_seconds` | `60` | Minimum delay between codes for one account. |
 | `sms_max_verification_attempts` | `5` | Failed attempts allowed for one challenge. |
@@ -508,6 +509,33 @@ exemption rules and is skipped on login, signup, account activation, password re
 and wizard pages so the account can still be recovered and the setting can be turned off. The
 `/srv/pv` path is also excluded. Enabling the redirect also makes phone binding required; turning it
 off restores normal blocking behavior when `sms_require_phone_binding` is still on.
+
+## Webhooks
+
+When a phone binding is verified — on first bind, phone change, re-verification of the same
+number, or signup phone verification — the plugin emits the core `user_updated` event. Any
+active webhook subscribed to **User updated** (Admin → API → Webhooks) receives it, with the
+usual `X-Discourse-Event-Type: user` and `X-Discourse-Event: user_updated` headers. No extra
+webhook event type needs to be registered.
+
+The serialized `user` payload gains these fields:
+
+- `sms_phone_masked` — masked phone number, e.g. `+8613******00`; `null` when the member has no
+  binding.
+- `sms_phone_number` — full E.164 phone number; only present when
+  `sms_webhook_include_phone_number` is enabled.
+- `sms_phone_verified_at` — verification timestamp; `null` when the member has no binding.
+- `sms_phone_source` — only present on the `user_updated` event emitted by this plugin:
+  `bind`, `change`, `reverify`, or `registration`.
+- `sms_phone_previous_masked` — previous masked phone number; only present for `change`.
+
+Because the fields come from `WebHookUserSerializer`, they also appear on the other user webhook
+events (`user_created`, `user_logged_in`, ...) when the member has a binding. Other subscribers
+to `user_updated` (for example automation plugins) run for these events as well. The full phone
+number is written in plaintext to webhook delivery records, so keep
+`sms_webhook_include_phone_number` off unless it is really needed. Verifying the currently bound
+number during a phone change does not trigger an event on its own; only the completed binding
+does.
 
 ## Member experience
 

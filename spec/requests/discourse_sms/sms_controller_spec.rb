@@ -576,6 +576,58 @@ RSpec.describe DiscourseSms::SmsController do
         [["verify", old_phone], ["unbind", old_phone], ["bind", phone], ["verify", phone]],
       )
     end
+
+    it "emits a user_updated webhook with the change source" do
+      Fabricate(:user_web_hook)
+
+      post "/sms/send_code.json",
+           params: {
+             purpose: "verify_current_phone",
+             sms_phone: "13900139000",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+      expect(response.status).to eq(200)
+
+      post "/sms/verify_code.json",
+           params: {
+             sms_code: "123456",
+             purpose: "verify_current_phone",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+      expect(response.status).to eq(200)
+
+      post "/sms/send_code.json",
+           params: {
+             sms_phone: "13800138000",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+      expect(response.status).to eq(200)
+
+      post "/sms/verify_code.json",
+           params: {
+             sms_code: "123456",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+      expect(response.status).to eq(200)
+
+      job_args =
+        Jobs::EmitWebHookEvent
+          .jobs
+          .map { |job| job["args"].first }
+          .find { |args| args["event_name"] == "user_updated" }
+      payload = JSON.parse(job_args["payload"])
+      expect(payload["sms_phone_source"]).to eq("change")
+      expect(payload["sms_phone_previous_masked"]).to eq(DiscourseSms::PhoneNumber.mask(old_phone))
+      expect(payload["sms_phone_masked"]).to eq(DiscourseSms::PhoneNumber.mask(phone))
+    end
   end
 
   describe "#verify_code" do
@@ -585,13 +637,16 @@ RSpec.describe DiscourseSms::SmsController do
     end
 
     it "binds the verified phone number" do
-      post "/sms/verify_code.json",
-           params: {
-             sms_code: "123456",
-           },
-           headers: {
-             "ACCEPT" => "application/json",
-           }
+      events =
+        DiscourseEvent.track_events(:user_updated) do
+          post "/sms/verify_code.json",
+               params: {
+                 sms_code: "123456",
+               },
+               headers: {
+                 "ACCEPT" => "application/json",
+               }
+        end
 
       expect(response.status).to eq(200)
       expect(response.parsed_body["bound"]).to eq(true)
@@ -603,6 +658,30 @@ RSpec.describe DiscourseSms::SmsController do
       expect(DiscourseSms::PhoneHistory.order(:id).pluck(:event_type, :phone_number)).to eq(
         [["bind", phone], ["verify", phone]],
       )
+      expect(events.size).to eq(1)
+      expect(events.first[:params]).to eq([user, %w[sms_phone]])
+    end
+
+    it "enqueues a user_updated webhook with the bind source" do
+      Fabricate(:user_web_hook)
+
+      post "/sms/verify_code.json",
+           params: {
+             sms_code: "123456",
+           },
+           headers: {
+             "ACCEPT" => "application/json",
+           }
+
+      expect(response.status).to eq(200)
+      job_args =
+        Jobs::EmitWebHookEvent
+          .jobs
+          .map { |job| job["args"].first }
+          .find { |args| args["event_name"] == "user_updated" }
+      payload = JSON.parse(job_args["payload"])
+      expect(payload["sms_phone_source"]).to eq("bind")
+      expect(payload["sms_phone_masked"]).to eq("+8613******00")
     end
 
     it "binds a debug phone number using the code stored in Redis" do

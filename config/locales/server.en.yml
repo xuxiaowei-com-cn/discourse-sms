@@ -52,6 +52,7 @@ en:
     sms_extra_params: "Optional JSON object merged into every SMS provider request, for example <code>{\"appId\":\"123\"}</code>."
     sms_default_country_code: "Country calling code used when a member enters a phone number without a leading <code>+</code>."
     sms_allowed_phone_prefixes: "Phone number prefixes (country calling codes) that may be registered, for example <code>+86</code>. Add one per entry; the country code selector on phone forms also uses this list. When empty, only the default country code is allowed."
+    sms_webhook_include_phone_number: "Include the unmasked phone number in user webhook payloads (such as <code>user_updated</code>). The masked phone number is always included; when enabled the full number is also stored in plaintext in webhook delivery records."
     sms_code_ttl_minutes: "How long a verification code may be used."
     sms_resend_interval_seconds: "Minimum number of seconds between two verification codes for the same account. Set to 0 to disable this cooldown."
     sms_max_verification_attempts: "Maximum number of failed verification attempts for a single code."

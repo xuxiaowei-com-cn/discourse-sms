@@ -190,6 +190,7 @@ sv restart unicorn
 | `sms_extra_params` | 空 | 合并到每次请求体中的 JSON 对象。 |
 | `sms_default_country_code` | `86` | 会员未输入 `+` 时使用的国家区号。 |
 | `sms_allowed_phone_prefixes` | `+86` | 允许绑定的手机号前缀（国家区号），按条目添加；留空时仅允许默认国家区号。表单的区号下拉选项也来自这里。 |
+| `sms_webhook_include_phone_number` | `false` | 在用户类 Webhook payload 中包含未脱敏的手机号。脱敏手机号始终包含。 |
 | `sms_code_ttl_minutes` | `10` | 验证挑战有效期。 |
 | `sms_resend_interval_seconds` | `60` | 同一账号两次发送之间的最小间隔。 |
 | `sms_max_verification_attempts` | `5` | 单个挑战允许的最大失败次数。 |
@@ -468,6 +469,28 @@ Content-Type: application/json
 `/my/preferences/security`。该跳转使用相同的豁免规则，并在登录、注册、账号激活、密码重置、管理、
 审核和向导页面跳过，以便会员恢复账号或管理员关闭设置；`/srv/pv` 地址也不会被跳转拦截。开启该跳转
 也会同时要求绑定手机号；关闭后，若 `sms_require_phone_binding` 仍开启，则恢复为仅拦截发帖等操作。
+
+## 网络钩子
+
+手机号绑定验证完成时（首次绑定、换绑手机号、重新验证同一号码、注册时验证手机号），插件会触发
+Discourse 核心的 `user_updated` 事件。在**管理 → API → 网络钩子**中订阅了「用户更新」的
+Webhook 会收到请求，请求头保持核心的 `X-Discourse-Event-Type: user` 与
+`X-Discourse-Event: user_updated`，不需要注册新的 Webhook 事件类型。
+
+序列化后的 `user` payload 会包含以下字段：
+
+- `sms_phone_masked`：脱敏手机号，例如 `+8613******00`；未绑定时为 `null`。
+- `sms_phone_number`：完整 E.164 手机号；仅在开启 `sms_webhook_include_phone_number` 时包含。
+- `sms_phone_verified_at`：验证时间；未绑定时为 `null`。
+- `sms_phone_source`：仅在本插件触发的 `user_updated` 事件中出现，取值为 `bind`、`change`、
+  `reverify` 或 `registration`。
+- `sms_phone_previous_masked`：换绑前的脱敏手机号；仅在 `change` 时出现。
+
+这些字段加在 `WebHookUserSerializer` 上，因此会员已绑定时，其他用户类 Webhook 事件
+（`user_created`、`user_logged_in` 等）也会包含这些字段。其他监听 `user_updated` 的订阅者
+（例如自动化插件）也会响应这些事件。完整手机号会以明文写入 Webhook 投递记录，除非确有需要，
+请保持 `sms_webhook_include_phone_number` 关闭。换号过程中验证当前绑定的号码不会单独触发事件，
+只有绑定真正完成时才会触发。
 
 ## 会员体验
 

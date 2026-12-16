@@ -102,6 +102,8 @@ module ::DiscourseSms
         ip_address: context[:ip_address],
         user_agent: context[:user_agent],
       )
+
+      DiscourseSms::PhoneEvents.verified(user, source: "registration")
     rescue StandardError => e
       Rails.logger.error(
         "[discourse-sms] failed to bind phone for new user #{user&.id}: #{e.class}: #{e.message}",

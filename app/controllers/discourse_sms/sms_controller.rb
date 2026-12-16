@@ -469,6 +469,13 @@ module ::DiscourseSms
 
       clear_phone_change_authorization!
 
+      source = DiscourseSms::PhoneEvents.source_for(previous_phone, binding.phone_number)
+      DiscourseSms::PhoneEvents.verified(
+        current_user,
+        source: source,
+        previous_phone: source == "change" ? previous_phone : nil,
+      )
+
       render json: binding_json(binding)
     rescue ActiveRecord::RecordNotUnique
       challenge.destroy!

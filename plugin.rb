@@ -27,6 +27,7 @@ after_initialize do
   require_relative "app/models/discourse_sms/registration_challenge"
   require_relative "app/models/discourse_sms/verification_challenge"
   require_relative "lib/discourse_sms/phone_verification"
+  require_relative "lib/discourse_sms/phone_events"
   require_relative "lib/discourse_sms/debug_verification"
   require_relative "lib/discourse_sms/guardian_extension"
   require_relative "lib/discourse_sms/chat_creation_extension"
@@ -84,6 +85,43 @@ after_initialize do
     :sms_phone_verified,
     include_condition: -> { SiteSetting.sms_enabled },
   ) { DiscourseSms::PhoneBinding.exists?(user_id: object.id) }
+
+  # User webhook payloads (user_updated, user_created, ...) include the bound
+  # phone so external systems can sync it. The masked number is always sent;
+  # the full E.164 number is opt-in because delivery records keep payloads.
+  add_to_serializer(
+    :web_hook_user,
+    :sms_phone_masked,
+    include_condition: -> { SiteSetting.sms_enabled },
+  ) { DiscourseSms::PhoneBinding.find_by(user_id: object.id)&.masked_phone }
+
+  add_to_serializer(
+    :web_hook_user,
+    :sms_phone_number,
+    include_condition: -> do
+      SiteSetting.sms_enabled && SiteSetting.sms_webhook_include_phone_number
+    end,
+  ) { DiscourseSms::PhoneBinding.find_by(user_id: object.id)&.phone_number }
+
+  add_to_serializer(
+    :web_hook_user,
+    :sms_phone_verified_at,
+    include_condition: -> { SiteSetting.sms_enabled },
+  ) { DiscourseSms::PhoneBinding.find_by(user_id: object.id)&.verified_at&.iso8601 }
+
+  # These two fields are only present on the user_updated event emitted by the
+  # plugin, so subscribers can tell which change triggered it.
+  add_to_serializer(
+    :web_hook_user,
+    :sms_phone_source,
+    include_condition: -> { DiscourseSms::PhoneEvents.current.present? },
+  ) { DiscourseSms::PhoneEvents.current&.dig(:source) }
+
+  add_to_serializer(
+    :web_hook_user,
+    :sms_phone_previous_masked,
+    include_condition: -> { DiscourseSms::PhoneEvents.current&.dig(:previous_phone).present? },
+  ) { DiscourseSms::PhoneNumber.mask(DiscourseSms::PhoneEvents.current[:previous_phone]) }
 
   # The registration controller validates the one-time SMS token before the
   # account is created; this event finishes the binding for the new user.

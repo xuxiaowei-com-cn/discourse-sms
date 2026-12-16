@@ -51,6 +51,24 @@ RSpec.describe DiscourseSms::Registration do
     ).to eq(false)
   end
 
+  it "emits user_updated when the registration binding is created" do
+    challenge, token = verified_challenge
+    user = Fabricate(:user)
+    context = {
+      challenge_id: challenge.id,
+      phone_number: phone,
+      token: token,
+      ip_address: "127.0.0.1",
+      user_agent: "RSpec",
+    }
+
+    events = DiscourseEvent.track_events(:user_updated) { described_class.complete!(user, context) }
+
+    expect(DiscourseSms::PhoneBinding.find_by(user_id: user.id).phone_number).to eq(phone)
+    expect(events.size).to eq(1)
+    expect(events.first[:params]).to eq([user, %w[sms_phone]])
+  end
+
   it "rejects a phone that is already bound" do
     _challenge, token = verified_challenge
     DiscourseSms::PhoneBinding.create!(

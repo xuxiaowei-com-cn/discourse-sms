@@ -82,6 +82,10 @@ plugins:
     list_type: simple
     allow_any: true
     client: true
+  # 在用户类 Webhook（如 user_updated）的 payload 中包含未脱敏的手机号。
+  # 脱敏手机号始终包含；开启后完整手机号也会写入 Webhook 投递记录。
+  sms_webhook_include_phone_number:
+    default: false
   sms_code_ttl_minutes:
     default: 10
     min: 1
